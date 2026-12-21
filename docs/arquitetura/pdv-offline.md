@@ -46,7 +46,8 @@ O acesso offline precisa de autorização local limitada e não pode garantir re
 - [x] Consolidação — RPC com origem, operador, horário e idempotência.
 - [x] Sincronização — reservas entre abas, tentativas progressivas e preservação da chave.
 - [x] Operação — painel de pendências, conflitos, reenvio e impressão provisória.
-- [ ] Homologação e publicação
+- [x] Homologação local com Supabase real — resultados em [homologação](homologacao-pdv-offline.md).
+- [ ] Publicação no ambiente hospedado
 
 ## Verificação inicial
 
