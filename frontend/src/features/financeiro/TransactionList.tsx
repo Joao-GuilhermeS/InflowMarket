@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Download, ExternalLink, Printer } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Evento } from './model'
-import { dataCurta, dia, moeda } from './model'
+import { dataCurta, dia, moeda, rastreioBaixa } from './model'
 import { categoriaEvento, valorMovimentacao } from './statement'
 import { Vazio } from './shared'
 import './statement.css'
@@ -38,9 +38,9 @@ export function TransactionList({ eventos, onComprovante, onRecibo, ordem = 'rec
     <h3><span>{data === dia() ? 'Hoje' : dataCurta(data)}</span><small>{grupo.length} movimentaç{grupo.length === 1 ? 'ão' : 'ões'}</small></h3>
     <div className="statement-desktop"><table><thead><tr><th>Horário / pedido</th><th>Descrição da operação</th><th>Origem</th><th className="statement-number">Valor</th><th className="statement-number">Saldo devedor</th><th>Ações</th></tr></thead><tbody>{grupo.map(e => <tr key={e.id} className="statement-row">
       <td><strong>{hora(e.data)}</strong><small>{e.pedido}</small></td>
-      <td><div className="statement-description"><span className={`statement-direction ${e.valor < 0 ? 'statement-direction-credit' : ''}`} aria-hidden="true">{e.valor < 0 ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}</span><span><strong>{e.descricao}</strong><small>{e.forma === '—' ? 'Registro de operação' : `Recebimento via ${e.forma}`}</small></span></div></td>
+      <td><div className="statement-description"><span className={`statement-direction ${e.valor < 0 ? 'statement-direction-credit' : ''}`} aria-hidden="true">{e.valor < 0 ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}</span><span><strong>{e.descricao}</strong><small>{e.forma === '—' ? 'Registro de operação' : `Recebimento via ${e.forma}`}</small>{e.pagamentoId && <small>{rastreioBaixa(e)}</small>}</span></div></td>
       <td><span className={`statement-category statement-category-${categoriaEvento(e).tipo}`}>{categoriaEvento(e).rotulo}</span></td><td className="statement-number">{valor(e)}</td><td className="statement-number"><strong>{moeda(e.saldo)}</strong></td><td>{acoes(e)}</td>
     </tr>)}</tbody></table></div>
-    <div className="statement-mobile">{grupo.map(e => <details key={e.id}><summary><span><strong>{e.descricao}</strong><small>{hora(e.data)} • {e.pedido}</small></span>{valor(e)}</summary><div><span className={`statement-category statement-category-${categoriaEvento(e).tipo}`}>{categoriaEvento(e).rotulo}</span><p>Forma: {e.forma}</p><p>Saldo devedor acumulado: <strong>{moeda(e.saldo)}</strong></p>{acoes(e)}</div></details>)}</div>
+    <div className="statement-mobile">{grupo.map(e => <details key={e.id}><summary><span><strong>{e.descricao}</strong><small>{hora(e.data)} • {e.pedido}</small></span>{valor(e)}</summary><div><span className={`statement-category statement-category-${categoriaEvento(e).tipo}`}>{categoriaEvento(e).rotulo}</span><p>Forma: {e.forma}</p>{e.pagamentoId && <p>{rastreioBaixa(e)}</p>}<p>Saldo devedor acumulado: <strong>{moeda(e.saldo)}</strong></p>{acoes(e)}</div></details>)}</div>
   </section>)}</div>
 }

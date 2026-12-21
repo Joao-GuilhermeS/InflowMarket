@@ -1,9 +1,9 @@
 import type { Evento } from './model'
-import { dataHora, moeda } from './model.ts'
+import { dataHora, moeda, rastreioBaixa } from './model.ts'
 import { categoriaEvento, valorMovimentacao } from './statement.ts'
 
 const colunas = ['Data/hora', 'Operação', 'Pedido', 'Origem', 'Forma', 'Crédito (+)', 'Débito (−)', 'Saldo devedor']
-const linha = (e: Evento) => [dataHora(e.data), e.descricao, e.pedido, categoriaEvento(e).rotulo, e.forma,
+const linha = (e: Evento) => [dataHora(e.data), e.descricao, rastreioBaixa(e) || e.pedido, categoriaEvento(e).rotulo, e.forma,
   e.valor < 0 ? (-e.valor).toFixed(2).replace('.', ',') : '', e.valor > 0 ? e.valor.toFixed(2).replace('.', ',') : '', e.saldo.toFixed(2).replace('.', ',')]
 export function gerarCSV(eventos: Evento[]) {
   const escapar = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" : '') + v.replaceAll('"', '""')}"`
@@ -67,7 +67,7 @@ export function imprimirExtrato(titulo: string, periodo: string, eventos: Evento
   for (const e of eventos) {
     const row = doc.createElement('tr')
     const valor = valorMovimentacao(e)
-    const cells = [el('td', `${dataHora(e.data)} • ${e.pedido}`), el('td', e.descricao), el('td', `${categoriaEvento(e).rotulo} • ${e.forma}`), el('td', `${valor > 0 ? '+' : valor < 0 ? '−' : ''}${moeda(Math.abs(valor))}`, `num ${valor > 0 ? 'credit' : ''}`), el('td', moeda(e.saldo), 'num')]
+    const cells = [el('td', `${dataHora(e.data)} • ${rastreioBaixa(e) || e.pedido}`), el('td', e.descricao), el('td', `${categoriaEvento(e).rotulo} • ${e.forma}`), el('td', `${valor > 0 ? '+' : valor < 0 ? '−' : ''}${moeda(Math.abs(valor))}`, `num ${valor > 0 ? 'credit' : ''}`), el('td', moeda(e.saldo), 'num')]
     row.append(...cells); body.append(row)
   }
   tabela.append(head, body)

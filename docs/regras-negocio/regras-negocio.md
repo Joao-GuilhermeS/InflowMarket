@@ -40,10 +40,10 @@
 2. O pagamento é realizado externamente.
 3. O sistema apenas registra o pagamento.
 4. Pagamentos parciais são permitidos.
-5. A aplicação dos pagamentos segue FIFO.
-6. O pagamento é aplicado ao saldo geral das compras em aberto.
+5. No saldo geral, os pagamentos são aplicados às compras em aberto da mais antiga para a mais recente (FIFO).
+6. Um pagamento direcionado pode superar o saldo do pedido selecionado, até o saldo total do cliente. Nesse caso, a distribuição segue FIFO entre os pedidos em aberto do cliente. Quando o valor cabe no pedido selecionado, a baixa permanece direcionada a ele.
 7. Quando o valor aplicado cobre integralmente uma compra, ela é classificada como paga.
-8. Pagamentos e alterações relacionadas devem possuir histórico.
+8. Pagamentos e alterações relacionadas devem possuir histórico, com identificação dos pedidos e dos valores aplicados a cada um.
 
 ---
 

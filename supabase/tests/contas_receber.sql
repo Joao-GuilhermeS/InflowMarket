@@ -29,6 +29,30 @@ begin
     perform set_config('request.jwt.claims',jsonb_build_object('sub',auth_manager,'role','authenticated')::text,true);
     execute 'set local role authenticated';
 
+    -- Both a selected oldest order and a selected newer order use FIFO when exceeded.
+    for tentativa in 1..2 loop
+      begin
+        execute 'reset role';
+        update public.venda set valor_total=6480,saldo=6480 where id=order_a;
+        update public.venda set valor_total=1000,saldo=1000 where id=order_b;
+        update public.conta_cliente set saldo_devedor=7480 where cliente_id=client_a;
+        execute 'set local role authenticated';
+        payment_a := public.registrar_pagamento_financeiro(client_a,case when tentativa=1 then order_a else order_b end,7000,'PIX',transaction_date,'Excedente FIFO',key_a,null);
+        if (select saldo from public.venda where id=order_a) <> 0 or
+           (select saldo from public.venda where id=order_b) <> 480 or
+           (select saldo_devedor from public.conta_cliente where cliente_id=client_a) <> 480 or
+           not exists(select 1 from public.pagamento_aplicacao where pagamento_id=payment_a and venda_id=order_a and valor_aplicado=6480) or
+           not exists(select 1 from public.pagamento_aplicacao where pagamento_id=payment_a and venda_id=order_b and valor_aplicado=520) or
+           not exists(select 1 from public.historico where entidade_id=payment_a and valor_novo->>'criterio'='FIFO' and jsonb_array_length(valor_novo->'aplicacoes')=2) then
+          raise exception 'FAIL: over-order FIFO allocation or audit';
+        end if;
+        repeated_id := public.registrar_pagamento_financeiro(client_a,case when tentativa=1 then order_a else order_b end,7000,'PIX',transaction_date,'Excedente FIFO',key_a,null);
+        if repeated_id <> payment_a then raise exception 'FAIL: over-order retry duplicated'; end if;
+        raise exception using errcode='ZX003',message='FIFO scenario passed';
+      exception when sqlstate 'ZX003' then null;
+      end;
+    end loop;
+
     -- Exact business example, isolated so the original FIFO regression runs unchanged.
     begin
       execute 'reset role';
@@ -57,7 +81,7 @@ begin
       if not rejected then raise exception 'FAIL: retry changed destination'; end if;
       rejected := false;
       begin
-        perform public.registrar_pagamento_financeiro(client_a,key_a,501,'PIX',transaction_date,'',gen_random_uuid(),null);
+        perform public.registrar_pagamento_financeiro(client_a,key_a,2501,'PIX',transaction_date,'',gen_random_uuid(),null);
       exception when raise_exception then rejected := sqlerrm like 'O pagamento excede%'; end;
       if not rejected then raise exception 'FAIL: targeted overpayment accepted'; end if;
       perform public.registrar_pagamento_financeiro(client_a,null,2500,'PIX',transaction_date,'Full remaining balance',gen_random_uuid(),null);

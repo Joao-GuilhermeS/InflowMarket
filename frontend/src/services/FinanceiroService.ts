@@ -17,7 +17,7 @@ export async function carregarFinanceiro(tenantId: string): Promise<Financeiro> 
   const [clientes, vendas, pagamentos, aplicacoes, devolucoes, itens, produtos] = await Promise.all([
     ler<ClienteFinanceiro>('cliente', 'id,nome,cpf_cnpj,telefone', tenantId),
     ler<VendaFinanceira>('venda', 'id,cliente_id,numero,data_venda,data_vencimento,valor_total,valor_pago,saldo,status,tipo_venda,forma_pagamento', tenantId),
-    ler<PagamentoFinanceiro>('pagamento', 'id,cliente_id,valor,data,forma_pagamento,status,observacao', tenantId),
+    ler<PagamentoFinanceiro>('pagamento', 'id,cliente_id,valor,data,forma_pagamento,status,observacao,venda_referencia_id', tenantId),
     ler<Aplicacao>('pagamento_aplicacao', 'id,pagamento_id,venda_id,valor_aplicado'),
     ler<Devolucao>('devolucao', '*', tenantId),
     ler<{ id: string; venda_id: string; produto_id: string; quantidade: number }>('item_venda', 'id,venda_id,produto_id,quantidade'),

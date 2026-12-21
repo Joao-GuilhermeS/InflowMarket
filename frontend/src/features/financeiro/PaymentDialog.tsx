@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { formas, moeda, centavos, dia, dataCurta, somar } from './model'
+import { formas, moeda, centavos, dia, dataCurta, somar, preverBaixa } from './model'
 import type { VendaFinanceira } from './model'
 import { registrarPagamento } from '../../services/FinanceiroService'
 import type { Comprovante } from '../../services/FinanceiroService'
@@ -18,6 +18,7 @@ export function PaymentDialog({ clienteId, nome, vendaId: inicial, vendas, onClo
   const trava = useRef(false)
   const [chave] = useState(() => crypto.randomUUID())
   const [valor, setValor] = useState(saldo.toFixed(2))
+  const distribuicao = preverBaixa(abertas, selecionada, Number(valor))
   const [forma, setForma] = useState('PIX')
   const [instanteInicial] = useState(() => new Date())
   const [data, setData] = useState(() => horarioLocal(instanteInicial))
@@ -31,7 +32,7 @@ export function PaymentDialog({ clienteId, nome, vendaId: inicial, vendas, onClo
     e.preventDefault(); if (trava.current) return
     if (referencia && !selecionada) { setErro('Selecione uma compra desta data.'); return }
     const numero = Number(valor)
-    if (!Number.isFinite(numero) || centavos(numero) <= 0 || centavos(numero) > centavos(saldo)) { setErro('Informe um valor maior que zero e até o saldo disponível.'); return }
+    if (!Number.isFinite(numero) || centavos(numero) <= 0 || centavos(numero) > centavos(saldoTotal)) { setErro('Informe um valor maior que zero e até o saldo total do cliente.'); return }
     if (dataInvalida(data)) { setErro('Informe uma data válida que não seja futura.'); return }
     if (arquivo && (arquivo.size > 2 * 1024 * 1024 || !['application/pdf', 'image/png', 'image/jpeg'].includes(arquivo.type))) { setErro('Utilize um PDF, PNG ou JPG de até 2 MB.'); return }
     trava.current = true; setSalvando(true); setErro('')
@@ -48,7 +49,7 @@ export function PaymentDialog({ clienteId, nome, vendaId: inicial, vendas, onClo
     finally { trava.current = false; setSalvando(false) }
   }
   return <dialog ref={ref} className="fin-dialog" aria-labelledby="payment-title" onCancel={e => { e.preventDefault(); if (!salvando) onClose() }}>
-    <form onSubmit={salvar}><header><div><span className="fin-eyebrow">REGISTRAR BAIXA</span><h2 id="payment-title">Receber pagamento</h2><p>{nome} • Saldo {moeda(saldo)}</p></div><button type="button" className="fin-icon" aria-label="Fechar pagamento" disabled={salvando} onClick={onClose}><X size={20} /></button></header>
+    <form onSubmit={salvar}><header><div><span className="fin-eyebrow">REGISTRAR BAIXA</span><h2 id="payment-title">Receber pagamento</h2><p>{nome} • Saldo total {moeda(saldoTotal)}</p></div><button type="button" className="fin-icon" aria-label="Fechar pagamento" disabled={salvando} onClick={onClose}><X size={20} /></button></header>
       <fieldset disabled={salvando} className="fin-form">
       <label>Filtrar por data da compra<input type="date" value={referencia} onChange={e => { const data = e.target.value; setReferencia(data); if (selecionada && data && dia(new Date(selecionada.data_venda)) !== data) { setVendaId(''); setValor('') } }} /></label>
       <label>Destino do pagamento<select aria-label="Destino do pagamento" value={vendaId || (referencia ? '__selecionar' : '')} onChange={e => { const id = e.target.value; setVendaId(id); setValor((abertas.find(v => v.id === id)?.saldo ?? saldoTotal).toFixed(2)); setErro('') }}>
@@ -57,9 +58,10 @@ export function PaymentDialog({ clienteId, nome, vendaId: inicial, vendas, onClo
         {opcoes.map(v => <option key={v.id} value={v.id}>Pedido #{v.numero} • {dataCurta(v.data_venda)} • {moeda(v.saldo)}</option>)}
       </select></label>
       {referencia && !opcoes.length && <p role="status">Nenhuma compra em aberto nesta data.</p>}
-      <p className="fin-notice">{selecionada ? `O valor será abatido somente do pedido #${selecionada.numero}. Os demais débitos permanecem inalterados.` : referencia ? 'Escolha um pedido para direcionar o abatimento.' : 'No saldo geral, pagamentos parciais seguem as compras mais antigas (FIFO). O valor integral quita todos os títulos.'} Registre somente valores já recebidos.</p>
-      <label>Valor pago (R$)<input required type="number" step="0.01" min="0.01" max={saldo} value={valor} onChange={e => setValor(e.target.value)} /></label>
-      <p role="status">Saldo remanescente {selecionada ? 'do pedido' : 'do cliente'}: <strong>{moeda(Math.max(0, saldo - (Number(valor) || 0)))}</strong></p>
+      <p className="fin-notice">{selecionada ? `Saldo do pedido #${selecionada.numero}: ${moeda(selecionada.saldo)}. Se o pagamento superar esse saldo, a baixa seguirá os pedidos mais antigos do cliente (FIFO).` : referencia ? 'Escolha um pedido para direcionar o abatimento.' : 'O saldo geral é abatido pelos pedidos mais antigos (FIFO).'} Registre somente valores já recebidos.</p>
+      <label>Valor pago (R$)<input required type="number" step="0.01" min="0.01" max={saldoTotal} value={valor} onChange={e => setValor(e.target.value)} /></label>
+      <p role="status">Saldo remanescente do cliente: <strong>{moeda(Math.max(0, saldoTotal - (Number(valor) || 0)))}</strong></p>
+      {!!distribuicao.length && <div className="fin-notice" aria-live="polite"><strong>Previsão da baixa</strong><ul>{distribuicao.map(({ venda, valor }) => <li key={venda.id}>Pedido #{venda.numero} · {dataCurta(venda.data_venda)} · {moeda(valor)}</li>)}</ul></div>}
       {selecionada && <button type="button" onClick={() => { setReferencia(''); setVendaId(''); setValor(saldoTotal.toFixed(2)); setErro('') }}>Quitar saldo total do cliente ({moeda(saldoTotal)})</button>}
       <label>Forma de pagamento<select aria-label="Forma de pagamento" value={forma} onChange={e => setForma(e.target.value)}>{Object.entries(formas).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       <label>Data e hora da transação<input type="datetime-local" step="1" required value={data} onChange={e => { setData(e.target.value); setDataEditada(true) }} /></label>

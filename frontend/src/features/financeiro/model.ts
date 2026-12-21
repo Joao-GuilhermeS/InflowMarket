@@ -5,15 +5,29 @@ export interface VendaFinanceira {
   itens: { nome: string; quantidade: number }[]
 }
 export interface PagamentoFinanceiro {
-  id: string; cliente_id: string; valor: number; data: string; forma_pagamento: string; status: string; observacao: string | null
+  id: string; cliente_id: string; valor: number; data: string; forma_pagamento: string; status: string; observacao: string | null; venda_referencia_id?: string | null
 }
 export interface Aplicacao { id: string; pagamento_id: string; venda_id: string; valor_aplicado: number }
 export interface Devolucao { id: string; venda_id: string; valor_total: number; data: string; status: string; estorno_externo: boolean; valor_abatido?: number | null; valor_estornado?: number | null }
 export interface Financeiro { clientes: ClienteFinanceiro[]; vendas: VendaFinanceira[]; pagamentos: PagamentoFinanceiro[]; aplicacoes: Aplicacao[]; devolucoes: Devolucao[] }
-export interface Evento { id: string; clienteId: string; data: string; descricao: string; pedido: string; valor: number; saldo: number; forma: string; pagamentoId?: string; vendaIds?: string[] }
+export interface Evento { id: string; clienteId: string; data: string; descricao: string; pedido: string; valor: number; saldo: number; forma: string; pagamentoId?: string; vendaIds?: string[]; referencia?: number; baixas?: { vendaId: string; numero: number; valor: number }[] }
+export const rastreioBaixa = (e: Evento) => [e.referencia != null ? `Pedido selecionado #${e.referencia}` : '', ...(e.baixas ?? []).map(b => `Pedido #${b.numero}: ${moeda(b.valor)}`)].filter(Boolean).join(' · ')
 export const moeda = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 export const centavos = (v: number) => Math.round(Number(v) * 100)
 export const somar = (valores: number[]) => valores.reduce((s, v) => s + centavos(v), 0) / 100
+export function preverBaixa(vendas: VendaFinanceira[], selecionada: VendaFinanceira | undefined, valor: number) {
+  let restante = centavos(valor)
+  if (!Number.isFinite(restante) || restante <= 0) return []
+  const candidatas = selecionada && restante <= centavos(selecionada.saldo) ? [selecionada] : [...vendas].sort((a, b) => Date.parse(a.data_venda) - Date.parse(b.data_venda) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const baixas: { venda: VendaFinanceira; valor: number }[] = []
+  for (const venda of candidatas) {
+    if (restante <= 0) break
+    const aplicado = Math.min(restante, centavos(venda.saldo))
+    if (aplicado > 0) baixas.push({ venda, valor: aplicado / 100 })
+    restante -= aplicado
+  }
+  return baixas
+}
 export const dia = (data = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(data)
 export const dataCurta = (v: string | null) => v ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date(v.length === 10 ? `${v}T12:00:00-03:00` : v)) : '—'
 export const dataHora = (v: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(v))
@@ -47,7 +61,7 @@ export function extrato(dados: Financeiro, clienteId: string): Evento[] {
       const pagoAteAqui = somar(dados.aplicacoes.filter(b => b.venda_id === a.venda_id && dados.pagamentos.some(q => q.id === b.pagamento_id && q.status === 'REGISTRADO' && (Date.parse(q.data) < Date.parse(p.data) || (Date.parse(q.data) === Date.parse(p.data) && q.id <= p.id)))).map(b => Number(b.valor_aplicado)))
       return !!v && centavos(pagoAteAqui) >= centavos(v.valor_total)
     })
-    eventos.push({ id: `p-${p.id}`, clienteId, data: p.data, descricao: quitou ? 'Quitação de pedido' : 'Pagamento parcial', pedido: pedidos.map(v => `#${v.numero}`).join(', ') || 'Saldo geral', valor: -Number(p.valor), forma: formas[p.forma_pagamento] ?? p.forma_pagamento, pagamentoId: p.id, vendaIds: pedidos.map(v => v.id) })
+    eventos.push({ id: `p-${p.id}`, clienteId, data: p.data, descricao: quitou ? 'Quitação de pedido' : 'Pagamento parcial', pedido: pedidos.map(v => `#${v.numero}`).join(', ') || 'Saldo geral', valor: -Number(p.valor), forma: formas[p.forma_pagamento] ?? p.forma_pagamento, pagamentoId: p.id, vendaIds: pedidos.map(v => v.id), referencia: vendas.find(v => v.id === p.venda_referencia_id)?.numero, baixas: aplicacoes.flatMap(a => { const v = vendas.find(v => v.id === a.venda_id); return v ? [{ vendaId: v.id, numero: v.numero, valor: Number(a.valor_aplicado) }] : [] }) })
   }
   for (const d of dados.devolucoes.filter(d => d.status === 'REGISTRADA' && vendas.some(v => v.id === d.venda_id && v.status !== 'CANCELADA'))) {
     // External refunds return money already received and do not reduce debt again.

@@ -36,7 +36,7 @@ export function ClientDetail({ cliente, dados, podeReceber, onPagamento, onCompr
     const pagamentos = eventos.filter(e => e.pagamentoId && dados.aplicacoes.some(a => a.pagamento_id === e.pagamentoId && a.venda_id === venda.id)).map(e => {
       const valor = somar(dados.aplicacoes.filter(a => a.pagamento_id === e.pagamentoId && a.venda_id === venda.id).map(a => Number(a.valor_aplicado)))
       saldoPedido = Math.round((saldoPedido - valor) * 100) / 100
-      return { ...e, pedido: `#${venda.numero}`, valor: -valor, saldo: saldoPedido }
+      return { ...e, pedido: `#${venda.numero}`, valor: -valor, saldo: saldoPedido, referencia: undefined, baixas: [{ vendaId: venda.id, numero: venda.numero, valor }] }
     })
     try { imprimirExtrato(`Recibo de recebimentos • ${cliente.nome} • Pedido #${venda.numero}`, `Compra: ${dataHora(venda.data_venda)} • Total pago: ${moeda(venda.valor_pago)} • Documento interno, sem valor fiscal`, pagamentos); setErro('') } catch(e) { setErro((e as Error).message) }
   }
