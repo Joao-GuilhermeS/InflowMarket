@@ -37,11 +37,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     let geracao = 0
     let recebeuEvento = false
     let sessaoAtual: Session | null = null
+    let perfilValidadoId: string | null = null
     let offline = false
     const timers = new Set<number>()
     function restaurarOffline(): boolean {
       const grant = lerGrant()
       if (!grant) return false
+      perfilValidadoId = grant.usuario.auth_user_id
       offline = true
       setAcessoOffline(true)
       setUsuario(grant.usuario)
@@ -58,11 +60,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
           if (ativo && requisicao === geracao && restaurarOffline()) return
         }
         if (!ativo || requisicao !== geracao) return
-        limparGrant(); offline = false; setAcessoOffline(false)
+        limparGrant(); perfilValidadoId = null; offline = false; setAcessoOffline(false)
         setUsuario(null); setCarregando(false); return
       }
       const grant = lerGrant()
       if (grant && grant.usuario.auth_user_id !== nova.user.id) limparGrant()
+      const manterPerfilDuranteFalha = () => !carregar && navigator.onLine &&
+        perfilValidadoId === nova.user.id && lerGrant()?.usuario.auth_user_id === nova.user.id
       if (!navigator.onLine && grant?.usuario.auth_user_id === nova.user.id && restaurarOffline()) return
       if (carregar) setCarregando(true)
       try {
@@ -71,24 +75,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
           .eq('auth_user_id', nova.user.id).abortSignal(AbortSignal.timeout(8000)).single()
         if (!ativo || requisicao !== geracao) return
         if (error && (status === 0 || status >= 500 || error.code === '57014')) {
+          if (manterPerfilDuranteFalha()) return
           if (lerGrant()?.usuario.auth_user_id === nova.user.id && restaurarOffline()) return
         }
         offline = false; setAcessoOffline(false)
         if (!error && data?.ativo) {
+          perfilValidadoId = nova.user.id
           try { salvarGrant(data) } catch (error) {
             console.error('Não foi possível preparar o acesso offline.', error)
           }
           setUsuario(data)
         } else {
-          limparGrant(); setUsuario(null)
+          limparGrant(); perfilValidadoId = null; setUsuario(null)
           if (error) console.error('Erro ao buscar usuário:', error.message)
         }
       } catch {
         if (ativo && requisicao === geracao) {
+          if (manterPerfilDuranteFalha()) return
           if (lerGrant()?.usuario.auth_user_id === nova.user.id && await servidorIndisponivel()) {
             if (ativo && requisicao === geracao && restaurarOffline()) return
           }
-          if (ativo && requisicao === geracao) { setUsuario(null); setAcessoOffline(false) }
+          if (ativo && requisicao === geracao) { perfilValidadoId = null; setUsuario(null); setAcessoOffline(false) }
         }
       } finally {
         if (ativo && requisicao === geracao) setCarregando(false)
@@ -103,7 +110,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // Do not await Supabase requests inside its Auth callback/lock.
       const timer = window.setTimeout(() => {
         timers.delete(timer)
-        if (ativo) void aplicarSessao(session, true, event === 'SIGNED_OUT')
+        if (ativo) {
+          // Supabase pode emitir SIGNED_IN ao recuperar o foco da aba.
+          // A mesma identidade já validada pode continuar visível durante a consulta.
+          const carregarInicial = !session || sessaoAtual?.user.id !== session.user.id
+          void aplicarSessao(session, carregarInicial, event === 'SIGNED_OUT')
+        }
       }, 0)
       timers.add(timer)
     })
