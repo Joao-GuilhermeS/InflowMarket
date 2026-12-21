@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   enfileirarVenda, lerRascunho, salvarRascunho,
   type OfflineScope, type RascunhoPDV, type VendaLocalPayload,
@@ -11,58 +11,69 @@ type Campos = Pick<RascunhoPDV,
 export function useRascunhoPDV(
   scope: OfflineScope | undefined, campos: Campos, restaurar: (draft: RascunhoPDV) => void,
 ) {
-  const key = scope ? `${scope.tenantId}:${scope.userId}` : ''
-  const [readyKey, setReadyKey] = useState('')
-  const [erro, setErro] = useState('')
+  const tenantId = scope?.tenantId
+  const userId = scope?.userId
+  const identidade = useMemo(() => tenantId && userId ? { tenantId, userId } : undefined, [tenantId, userId])
+  const [estado, setEstado] = useState<{ scope?: OfflineScope; pronto: boolean; erro: string }>({ pronto: false, erro: '' })
   const id = useRef('')
   const encerrado = useRef(false)
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const restoreRef = useRef(restaurar)
-  restoreRef.current = restaurar
-  const tenantId = scope?.tenantId
-  const userId = scope?.userId
+  useEffect(() => { restoreRef.current = restaurar }, [restaurar])
   const { itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias } = campos
+  const pronto = Boolean(identidade && estado.scope === identidade && estado.pronto)
 
   useEffect(() => {
     let active = true
     let release: (() => void) | undefined
-    setReadyKey(''); setErro(''); encerrado.current = false
-    id.current = crypto.randomUUID()
-    if (tenantId && userId) {
-      if (!navigator.locks) {
-        setErro('Este navegador não oferece a proteção necessária para abrir o caixa local.')
-        return
-      }
-      void navigator.locks.request(`inflow-pdv:${tenantId}:${userId}`, { ifAvailable: true }, async lock => {
+    if (identidade) {
+      const atual = identidade
+      async function abrir() {
+        await Promise.resolve()
         if (!active) return
-        if (!lock) {
-          setErro('Este caixa já está aberto em outra aba deste navegador.')
+        if (!navigator.locks) {
+          setEstado({ scope: atual, pronto: false, erro: 'Este navegador não oferece a proteção necessária para abrir o caixa local.' })
           return
         }
-        const draft = await lerRascunho({ tenantId, userId })
-        if (!active) return
-        if (draft) { id.current = draft.id; restoreRef.current(draft) }
-        setReadyKey(`${tenantId}:${userId}`)
-        await new Promise<void>(resolve => { release = resolve })
-      }).catch(() => {
-        if (active) setErro('Não foi possível abrir o armazenamento local. Verifique o espaço do navegador.')
+        await navigator.locks.request(`inflow-pdv:${atual.tenantId}:${atual.userId}`, { ifAvailable: true }, async lock => {
+          if (!active) return
+          if (!lock) {
+            setEstado({ scope: atual, pronto: false, erro: 'Este caixa já está aberto em outra aba deste navegador.' })
+            return
+          }
+          const draft = await lerRascunho(atual)
+          if (!active) return
+          id.current = draft?.id ?? crypto.randomUUID()
+          encerrado.current = false
+          if (draft) restoreRef.current(draft)
+          setEstado({ scope: atual, pronto: true, erro: '' })
+          await new Promise<void>(resolve => { release = resolve })
+        })
+      }
+      void abrir().catch(() => {
+        if (active) setEstado({ scope: atual, pronto: false, erro: 'Não foi possível abrir o armazenamento local. Verifique o espaço do navegador.' })
       })
     }
-    return () => { active = false; void writes.current.finally(() => release?.()).catch(() => undefined) }
-  }, [tenantId, userId])
+    return () => {
+      active = false
+      const pendentes = writes.current
+      void pendentes.finally(() => release?.()).catch(() => undefined)
+    }
+  }, [identidade])
 
   useEffect(() => {
-    if (!tenantId || !userId || readyKey !== key || encerrado.current) return
+    if (!tenantId || !userId || !pronto || encerrado.current) return
     const draft: RascunhoPDV = {
       tenantId, userId, id: id.current, itens, clienteId, vendedorId, tipoVenda,
       formaPagamento, prazoDias, updatedAt: new Date().toISOString(),
     }
     writes.current = writes.current.catch(() => undefined).then(() => salvarRascunho(draft))
-      .then(() => setErro('')).catch(() => setErro('Falha ao salvar o carrinho neste dispositivo.'))
-  }, [tenantId, userId, key, readyKey, itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias])
+      .then(() => setEstado(e => e.scope === identidade && e.erro ? { ...e, erro: '' } : e))
+      .catch(() => setEstado(e => e.scope === identidade ? { ...e, erro: 'Falha ao salvar o carrinho neste dispositivo.' } : e))
+  }, [tenantId, userId, identidade, pronto, itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias])
 
   async function enfileirar(payload: VendaLocalPayload, receipt: Record<string, unknown>) {
-    if (!tenantId || !userId || readyKey !== key) throw new Error('Armazenamento local indisponível.')
+    if (!tenantId || !userId || !pronto) throw new Error('Armazenamento local indisponível.')
     encerrado.current = true
     try {
       await writes.current
@@ -81,5 +92,5 @@ export function useRascunhoPDV(
     encerrado.current = false
   }
 
-  return { pronto: Boolean(key && readyKey === key), erro, enfileirar, novaVenda }
+  return { pronto, erro: estado.scope === identidade ? estado.erro : '', enfileirar, novaVenda }
 }

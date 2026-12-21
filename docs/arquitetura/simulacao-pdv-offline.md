@@ -39,3 +39,13 @@ Abra uma sessão persistente do Playwright CLI com Edge. Execute os arquivos `fr
 - Execute `scripts/testar-restauracao-local.ps1` para conferir a restauração em banco temporário.
 
 Encerre o navegador, o preview e a instância local. Refaça o build para remover a alteração de teste do diretório `dist`.
+
+## Correções dos avisos de lint
+
+Foram separados o hook da fila, o contexto e o hook de autenticação dos componentes. Os imports foram atualizados. O cancelamento da assinatura Dexie e os contratos de autenticação foram mantidos.
+
+Em `useRascunhoPDV.ts`, a referência de restauração é atualizada em efeito. A prontidão e os erros pertencem ao escopo atual. O lock permanece adquirido durante a edição e é liberado após as gravações pendentes. Em `PDV.tsx`, a confirmação manual é vinculada aos dados da venda e invalidada quando eles mudam, inclusive quando o total permanece igual.
+
+A alteração elimina os cinco avisos relatados de exportação de componentes, referências e atualização de estado em efeitos. Nenhuma regra foi desativada. Lint, build e 23 testes automatizados passaram. A homologação em navegador e as contagens do banco não foram repetidas nesta rodada, pois a instância isolada estava desligada. Os números anteriores acima pertencem à homologação anterior.
+
+Para homologar estas alterações, siga o procedimento de repetição acima em uma instância local nova. Inclua alterações de itens com total igual, restauração dos dados anteriores e nova confirmação manual de Pix e cartão. Confira as contagens, origens, saídas, saldo e isolamento antes de liberar.

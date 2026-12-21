@@ -112,7 +112,6 @@ function PDV() {
   const [produtoAberto, setProdutoAberto] = useState(false)
   const [consultandoPreco, setConsultandoPreco] = useState(false)
   const consultaPreco = useRef<AbortController | null>(null)
-  const [pagamentoConfirmado, setPagamentoConfirmado] = useState(false)
   const [vendaConcluida, setVendaConcluida] = useState<{
     id: string; data: string; recibo: DadosReciboLocal; serverId?: string; conflito?: string
   } | null>(null)
@@ -150,7 +149,18 @@ function PDV() {
     },
   )
 
-  useEffect(() => { setPagamentoConfirmado(false) }, [total, formaPagamento, tipoVenda])
+  const dadosPagamento = JSON.stringify([
+    tenantId, usuarioId, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias, total,
+    itens.map(item => [item.produto.id, item.quantidade, item.preco_unitario]),
+  ])
+  const [confirmacao, setConfirmacao] = useState({ dados: dadosPagamento, confirmada: false })
+  if (confirmacao.dados !== dadosPagamento) {
+    setConfirmacao({ dados: dadosPagamento, confirmada: false })
+  }
+  const pagamentoConfirmado = confirmacao.dados === dadosPagamento && confirmacao.confirmada
+  function setPagamentoConfirmado(confirmada: boolean) {
+    setConfirmacao({ dados: dadosPagamento, confirmada })
+  }
 
   useEffect(() => {
     if (!vendaConcluida?.id) return
