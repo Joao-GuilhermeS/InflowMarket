@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowDownToLine,
+  ArrowLeft,
+  History,
+  Wallet,
   ChevronLeft,
   ChevronRight,
   Pencil,
@@ -8,6 +12,10 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import Entradas from './Entradas'
+import { ContasFornecedores } from '../features/fornecedores/ContasFornecedores'
+import type { EntradaMercadoria } from '../services/EntradaService'
 import { useAuth } from '../context/useAuth'
 import {
   atualizarFornecedor,
@@ -47,6 +55,10 @@ function iniciais(nome: string): string {
 
 function Fornecedores() {
   const { usuario } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const visao = params.get('visao')
+  const fornecedorEntradaId = params.get('fornecedor') ?? ''
+  const entradaId = params.get('entrada') ?? ''
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([])
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -59,6 +71,7 @@ function Fornecedores() {
     useState<Fornecedor | null>(null)
   const [recarregar, setRecarregar] = useState(0)
   const [pagina, setPagina] = useState(1)
+  const [novoFornecedor, setNovoFornecedor] = useState<Fornecedor | null>(null)
 
   useEffect(() => {
     let ativo = true
@@ -123,9 +136,33 @@ function Fornecedores() {
   )
   const mensagemErro = erroCarregamento || erro
 
+  function abrirEntradas(modo: 'criacao' | 'historico', fornecedorId = '', id = '') {
+    const proximos = new URLSearchParams()
+    proximos.set('visao', modo)
+    if (fornecedorId) proximos.set('fornecedor', fornecedorId)
+    if (id) proximos.set('entrada', id)
+    setParams(proximos)
+  }
+
+  function voltarFornecedores() {
+    setParams({})
+  }
+
+  function retomarEntrada(entrada: EntradaMercadoria) {
+    abrirEntradas('criacao', entrada.fornecedor_id, entrada.id)
+  }
+
+  function abrirDebitos(fornecedorId = '', entradaId = '') {
+    const proximos = new URLSearchParams({ visao: 'debitos' })
+    if (fornecedorId) proximos.set('fornecedor', fornecedorId)
+    if (entradaId) proximos.set('entrada', entradaId)
+    setParams(proximos)
+  }
+
   function abrirNovoFornecedor() {
     setErro('')
     setFornecedorEditando(null)
+    setNovoFornecedor(null)
     setDialogoAberto(true)
   }
 
@@ -150,10 +187,11 @@ function Fornecedores() {
       if (fornecedorEditando) {
         await atualizarFornecedor(fornecedorEditando.id, dados)
       } else {
-        await criarFornecedor({
+        const criado = await criarFornecedor({
           ...dados,
           tenant_id: usuario.tenant_id,
         })
+        setNovoFornecedor(criado.ativo ? criado : null)
       }
 
       setDialogoAberto(false)
@@ -199,6 +237,49 @@ function Fornecedores() {
     setRecarregar((valor) => valor + 1)
   }
 
+  if (visao === 'debitos') {
+    return (
+      <section className="flex flex-col gap-6">
+        <header className="flex flex-col items-start gap-3">
+          <button className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={voltarFornecedores} type="button">
+            <ArrowLeft aria-hidden="true" className="size-4" /> Voltar para fornecedores
+          </button>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Débitos de fornecedores</h1>
+          <p className="text-sm text-muted-foreground">Acompanhe os pedidos finalizados e registre os pagamentos de cada entrada.</p>
+        </header>
+        <ContasFornecedores key={`${fornecedorEntradaId}:${entradaId}`} fornecedorInicial={fornecedorEntradaId} entradaInicial={entradaId} />
+      </section>
+    )
+  }
+
+  if (visao === 'criacao' || visao === 'historico') {
+    return (
+      <section className="flex flex-col gap-6">
+        <header className="flex flex-col items-start gap-3">
+          <button className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={voltarFornecedores} type="button">
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Voltar para fornecedores
+          </button>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            {visao === 'criacao' ? (entradaId ? 'Retomar entrada' : 'Criar entrada') : 'Entradas de mercadoria'}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {visao === 'criacao' ? 'Registre o recebimento e finalize para atualizar o estoque.' : 'Consulte o histórico e retome entradas em aberto.'}
+          </p>
+        </header>
+        <Entradas
+          key={`${visao}:${fornecedorEntradaId}:${entradaId}`}
+          modo={visao}
+          fornecedorIdInicial={fornecedorEntradaId}
+          entradaIdInicial={entradaId || undefined}
+          onFinalizada={(id) => abrirDebitos(fornecedorEntradaId, id)}
+          onRetomar={retomarEntrada}
+          onVerConta={(entrada) => abrirDebitos(entrada.fornecedor_id, entrada.id)}
+        />
+      </section>
+    )
+  }
+
   return (
     <section className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -224,6 +305,18 @@ function Fornecedores() {
             )}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => abrirDebitos()} type="button">
+            <Wallet aria-hidden="true" className="size-4" /> Débitos
+          </button>
+          <button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => abrirEntradas('historico')} type="button">
+            <History aria-hidden="true" className="size-4" />
+            Histórico de entradas
+          </button>
+          <button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => abrirEntradas('criacao')} type="button">
+            <ArrowDownToLine aria-hidden="true" className="size-4" />
+            Criar entrada
+          </button>
         <button
           className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={abrirNovoFornecedor}
@@ -232,7 +325,18 @@ function Fornecedores() {
           <Plus aria-hidden="true" className="size-4" />
           Novo fornecedor
         </button>
+        </div>
       </header>
+
+      {novoFornecedor && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4 text-sm">
+          <span>Fornecedor {novoFornecedor.nome} cadastrado.</span>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-md bg-primary px-3 py-2 font-medium text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { abrirEntradas('criacao', novoFornecedor.id); setNovoFornecedor(null) }} type="button">Criar entrada</button>
+            <button className="rounded-md border border-border px-3 py-2 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setNovoFornecedor(null)} type="button">Dispensar</button>
+          </div>
+        </div>
+      )}
 
       {mensagemErro && (
         <div
@@ -374,6 +478,9 @@ function Fornecedores() {
                         <div className="flex justify-end gap-1">
                           <AcoesFornecedor
                             fornecedor={fornecedor}
+                            onEntrada={(id) => abrirEntradas('criacao', id)}
+                            onHistorico={(id) => abrirEntradas('historico', id)}
+                            onDebitos={(id) => abrirDebitos(id)}
                             onEditar={abrirEdicao}
                             onExcluir={removerFornecedor}
                           />
@@ -400,9 +507,12 @@ function Fornecedores() {
                         {fornecedor.nome}
                       </span>
                     </div>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
                       <AcoesFornecedor
                         fornecedor={fornecedor}
+                        onEntrada={(id) => abrirEntradas('criacao', id)}
+                        onHistorico={(id) => abrirEntradas('historico', id)}
+                        onDebitos={(id) => abrirDebitos(id)}
                         onEditar={abrirEdicao}
                         onExcluir={removerFornecedor}
                       />
@@ -535,13 +645,40 @@ function AcoesFornecedor({
   fornecedor,
   onEditar,
   onExcluir,
+  onEntrada,
+  onHistorico,
+  onDebitos,
 }: {
   fornecedor: Fornecedor
+  onEntrada: (id: string) => void
+  onHistorico: (id: string) => void
+  onDebitos: (id: string) => void
   onEditar: (fornecedor: Fornecedor) => void
   onExcluir: (fornecedor: Fornecedor) => void
 }) {
   return (
     <>
+      <button
+        aria-label={`Débitos de ${fornecedor.nome}`}
+        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => onDebitos(fornecedor.id)}
+        title="Débitos"
+        type="button"
+      ><Wallet aria-hidden="true" className="size-4" /></button>
+      {fornecedor.ativo && <button
+        aria-label={`Criar entrada para ${fornecedor.nome}`}
+        className="flex size-9 items-center justify-center rounded-md text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => onEntrada(fornecedor.id)}
+        title="Criar entrada"
+        type="button"
+      ><ArrowDownToLine aria-hidden="true" className="size-4" /></button>}
+      <button
+        aria-label={`Histórico de ${fornecedor.nome}`}
+        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => onHistorico(fornecedor.id)}
+        title="Histórico de entradas"
+        type="button"
+      ><History aria-hidden="true" className="size-4" /></button>
       <button
         aria-label={`Editar ${fornecedor.nome}`}
         className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -14,6 +14,7 @@ import {
   criarEntrada,
   finalizarEntrada,
   listarEntradas,
+  listarItensEntrada,
 } from '../services/EntradaService'
 import type {
   EntradaMercadoria,
@@ -75,7 +76,16 @@ function totaisEmCentavos(itens: ItemEntrada[]): number {
   )
 }
 
-function Entradas() {
+interface EntradasProps {
+  modo: 'criacao' | 'historico'
+  fornecedorIdInicial?: string
+  entradaIdInicial?: string
+  onFinalizada: (entradaId: string) => void
+  onRetomar: (entrada: EntradaMercadoria) => void
+  onVerConta: (entrada: EntradaMercadoria) => void
+}
+
+function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinalizada, onRetomar, onVerConta }: EntradasProps) {
   const { usuario } = useAuth()
   const [entradas, setEntradas] = useState<EntradaMercadoria[]>([])
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([])
@@ -88,7 +98,7 @@ function Entradas() {
     quantidade: '',
     custo_unitario: '',
   })
-  const [fornecedorId, setFornecedorId] = useState('')
+  const [fornecedorId, setFornecedorId] = useState(fornecedorIdInicial)
   const [observacao, setObservacao] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -112,7 +122,18 @@ function Entradas() {
             listarProdutos(),
           ])
 
+        const entradaParaRetomar = entradaIdInicial
+          ? entradasData.find((entrada) => entrada.id === entradaIdInicial && entrada.status === 'ABERTA')
+          : undefined
+        if (entradaIdInicial && !entradaParaRetomar) {
+          throw new Error('Entrada em aberto não encontrada.')
+        }
+        const itensData = entradaParaRetomar ? await listarItensEntrada(entradaParaRetomar.id) : []
         if (!ativo) return
+        if (entradaParaRetomar) {
+          setEntradaAtual(entradaParaRetomar)
+          setItens(itensData)
+        }
         setEntradas(entradasData)
         setFornecedores(fornecedoresData)
         setProdutos(produtosData)
@@ -134,7 +155,7 @@ function Entradas() {
     return () => {
       ativo = false
     }
-  }, [recarregar])
+  }, [recarregar, entradaIdInicial])
 
   const nomePorFornecedor = useMemo(
     () =>
@@ -152,6 +173,7 @@ function Entradas() {
     const consulta = normalizarBusca(busca.trim())
 
     return entradas.filter((entrada) => {
+      if (fornecedorIdInicial && entrada.fornecedor_id !== fornecedorIdInicial) return false
       if (filtroStatus !== 'TODOS' && entrada.status !== filtroStatus) {
         return false
       }
@@ -166,7 +188,7 @@ function Entradas() {
         normalizarBusca(rotulosStatus[entrada.status]).includes(consulta)
       )
     })
-  }, [busca, entradas, filtroStatus, nomePorFornecedor])
+  }, [busca, entradas, filtroStatus, nomePorFornecedor, fornecedorIdInicial])
 
   const quantidadePaginas = Math.max(
     1,
@@ -178,9 +200,6 @@ function Entradas() {
     inicioPagina,
     inicioPagina + TAMANHO_PAGINA,
   )
-  const quantidadeFinalizadas = entradas.filter(
-    (entrada) => entrada.status === 'FINALIZADA',
-  ).length
   const mensagemErro = erroCarregamento || erro
 
   async function handleCriarEntrada(
@@ -296,12 +315,7 @@ function Entradas() {
       setSalvando(true)
       await finalizarEntrada(entradaAtual.id)
 
-      setEntradaAtual(null)
-      setItens([])
-      setFornecedorId('')
-      setObservacao('')
-      setCarregando(true)
-      setRecarregar((valor) => valor + 1)
+      onFinalizada(entradaAtual.id)
     } catch (error) {
       setErro(
         error instanceof Error
@@ -330,26 +344,6 @@ function Entradas() {
 
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-primary">
-            Estoque
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            Entradas de mercadoria
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {entradas.length} movimentações · {quantidadeFinalizadas}{' '}
-            finalizadas.
-          </p>
-        </div>
-        {entradaAtual && (
-          <span className="inline-flex min-h-9 items-center gap-2 self-start rounded-full bg-warning-soft px-3 text-sm font-medium text-warning-foreground sm:self-auto">
-            <span className="size-2 rounded-full bg-warning" />
-            Entrada em aberto
-          </span>
-        )}
-      </header>
 
       {mensagemErro && (
         <div
@@ -369,7 +363,7 @@ function Entradas() {
         </div>
       )}
 
-      {!entradaAtual ? (
+      {modo === 'criacao' && !(entradaIdInicial && (carregando || erroCarregamento)) && (!entradaAtual ? (
         <section className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-6">
           <div className="mb-5">
             <h2 className="text-lg font-semibold">Nova entrada</h2>
@@ -397,7 +391,7 @@ function Entradas() {
                     ? 'Nenhum fornecedor disponível'
                     : 'Selecione um fornecedor'}
                 </option>
-                {fornecedores.map((fornecedor) => (
+                {fornecedores.filter((fornecedor) => fornecedor.ativo || fornecedor.id === fornecedorId).map((fornecedor) => (
                   <option key={fornecedor.id} value={fornecedor.id}>
                     {fornecedor.nome}
                   </option>
@@ -417,7 +411,7 @@ function Entradas() {
             </label>
             <button
               className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={salvando || carregando || fornecedores.length === 0}
+              disabled={salvando || carregando || !fornecedores.some((fornecedor) => fornecedor.ativo && fornecedor.id === fornecedorId)}
               type="submit"
             >
               <Plus aria-hidden="true" className="size-4" />
@@ -613,14 +607,16 @@ function Entradas() {
             </button>
           </div>
         </section>
-      )}
+      ))}
 
-      <section className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-sm">
+      {modo === 'historico' && <section className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-sm">
         <div className="border-b border-border p-4 sm:p-5">
           <div className="mb-4">
             <h2 className="text-lg font-semibold">Histórico de entradas</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Consulte as movimentações recebidas e seu status.
+              {fornecedorIdInicial
+                ? `Entradas de ${obterNomeFornecedor(fornecedorIdInicial)}.`
+                : 'Consulte as movimentações recebidas e seu status.'}
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -702,6 +698,7 @@ function Entradas() {
                     <th className="px-4 py-3">Observação</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Valor total</th>
+                    <th className="px-4 py-3"><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -726,6 +723,10 @@ function Entradas() {
                       </td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums">
                         {moeda.format(entrada.valor_total)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {entrada.status === 'ABERTA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar</button>}
+                        {entrada.status === 'FINALIZADA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>}
                       </td>
                     </tr>
                   ))}
@@ -764,6 +765,8 @@ function Entradas() {
                       {moeda.format(entrada.valor_total)}
                     </span>
                   </div>
+                  {entrada.status === 'ABERTA' && <button className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar entrada</button>}
+                  {entrada.status === 'FINALIZADA' && <button className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>}
                 </li>
               ))}
             </ul>
@@ -817,7 +820,7 @@ function Entradas() {
             </nav>
           </>
         )}
-      </section>
+      </section>}
     </section>
   )
 }
