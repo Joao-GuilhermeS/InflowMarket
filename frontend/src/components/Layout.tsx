@@ -3,9 +3,10 @@ import { Outlet } from 'react-router-dom'
 import { AppShell } from './layout/app-shell'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { lerCatalogo } from '../offline/catalog'
 
 function Layout() {
-  const { usuario, sair } = useAuth()
+  const { usuario, sair, acessoOffline } = useAuth()
   const [tenantInfo, setTenantInfo] = useState<{
     tenantId: string
     name: string
@@ -17,6 +18,11 @@ function Layout() {
 
     async function loadTenantName() {
       if (!usuario?.tenant_id) return
+      if (acessoOffline) {
+        const catalogo = await lerCatalogo({ tenantId: usuario.tenant_id, userId: usuario.id })
+        if (active) setTenantInfo({ tenantId: usuario.tenant_id, name: catalogo?.loja.nome ?? '', error: !catalogo })
+        return
+      }
 
       const { data, error } = await supabase
         .from('tenant')
@@ -48,7 +54,7 @@ function Layout() {
     return () => {
       active = false
     }
-  }, [usuario?.tenant_id])
+  }, [usuario?.tenant_id, usuario?.id, acessoOffline])
 
   const tenantName =
     tenantInfo && tenantInfo.tenantId === usuario?.tenant_id

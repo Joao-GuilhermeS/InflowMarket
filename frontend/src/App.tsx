@@ -18,7 +18,7 @@ const Usuarios = lazy(() => import('./pages/Usuarios'))
 const RomaneioView = lazy(() => import('./pages/RomaneioView'))
 
 function App() {
-  const { user, usuario, carregando, sair } = useAuth()
+  const { user, usuario, carregando, sair, acessoOffline } = useAuth()
 
   if (carregando) {
     return (
@@ -30,6 +30,17 @@ function App() {
   }
 
   if (user && !usuario) return <main className="startup-error"><h1>Acesso indisponível</h1><p>Sua conta está inativa ou não está vinculada a uma loja. Fale com o gerente.</p><button onClick={() => void sair()}>Sair da conta</button></main>
+
+  if (acessoOffline) return (
+    <Suspense fallback={<div className="loading-screen">Carregando caixa...</div>}>
+      <Routes>
+        <Route element={<RotaAutorizada />}>
+          <Route path="/pdv" element={<PDV />} />
+          <Route path="*" element={<Navigate to="/pdv" replace />} />
+        </Route>
+      </Routes>
+    </Suspense>
+  )
 
   return (
     <Suspense

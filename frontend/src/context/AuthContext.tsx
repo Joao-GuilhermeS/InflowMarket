@@ -7,21 +7,17 @@ import {
 import type { ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { supabaseConfig } from '../lib/supabase-config'
+import { lerGrant, limparGrant, salvarGrant, type UsuarioOffline } from '../offline/session'
 
-interface Usuario {
-  id: string
-  auth_user_id: string
-  tenant_id: string | null
-  nome: string
-  email: string
-  perfil: 'DESENVOLVEDOR' | 'GERENTE' | 'VENDEDOR'
-}
+type Usuario = UsuarioOffline
 
 interface AuthContextData {
   session: Session | null
   user: User | null
   usuario: Usuario | null
   carregando: boolean
+  acessoOffline: boolean
   sair: () => Promise<void>
 }
 
@@ -31,62 +27,123 @@ interface AuthProviderProps {
   children: ReactNode
 }
 
+async function servidorIndisponivel(): Promise<boolean> {
+  const { url, key } = supabaseConfig(import.meta.env)
+  try {
+    const response = await fetch(`${url}/auth/v1/health`, {
+      headers: { apikey: key }, signal: AbortSignal.timeout(5000), cache: 'no-store',
+    })
+    return response.status >= 500
+  } catch {
+    return true
+  }
+}
+
 export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [usuario, setUsuario] = useState<Usuario | null>(null)
   const [carregando, setCarregando] = useState(true)
+  const [acessoOffline, setAcessoOffline] = useState(false)
 
   useEffect(() => {
     let ativo = true
     let geracao = 0
     let recebeuEvento = false
     let sessaoAtual: Session | null = null
+    let offline = false
     const timers = new Set<number>()
-    async function aplicarSessao(nova: Session | null, carregar = true) {
+    function restaurarOffline(): boolean {
+      const grant = lerGrant()
+      if (!grant) return false
+      offline = true
+      setAcessoOffline(true)
+      setUsuario(grant.usuario)
+      setCarregando(false)
+      return true
+    }
+    async function aplicarSessao(nova: Session | null, carregar = true, saiu = false) {
       const requisicao = ++geracao
       sessaoAtual = nova
       setSession(nova)
       setUser(nova?.user ?? null)
-      if (!nova?.user) { setUsuario(null); setCarregando(false); return }
+      if (!nova?.user) {
+        if (!saiu && lerGrant() && await servidorIndisponivel()) {
+          if (ativo && requisicao === geracao && restaurarOffline()) return
+        }
+        if (!ativo || requisicao !== geracao) return
+        limparGrant(); offline = false; setAcessoOffline(false)
+        setUsuario(null); setCarregando(false); return
+      }
+      const grant = lerGrant()
+      if (grant && grant.usuario.auth_user_id !== nova.user.id) limparGrant()
       if (carregar) setCarregando(true)
       try {
-        const { data, error } = await supabase.from('usuario')
+        const { data, error, status } = await supabase.from('usuario')
           .select('id, auth_user_id, tenant_id, nome, email, perfil, ativo')
-          .eq('auth_user_id', nova.user.id).single()
+          .eq('auth_user_id', nova.user.id).abortSignal(AbortSignal.timeout(8000)).single()
         if (!ativo || requisicao !== geracao) return
-        if (error) console.error('Erro ao buscar usuário:', error.message)
-        setUsuario(!error && data?.ativo ? data : null)
+        if (error && (status === 0 || status >= 500 || error.code === '57014')) {
+          if (lerGrant()?.usuario.auth_user_id === nova.user.id && restaurarOffline()) return
+        }
+        offline = false; setAcessoOffline(false)
+        if (!error && data?.ativo) {
+          salvarGrant(data)
+          setUsuario(data)
+        } else {
+          limparGrant(); setUsuario(null)
+          if (error) console.error('Erro ao buscar usuário:', error.message)
+        }
       } catch {
-        if (ativo && requisicao === geracao) setUsuario(null)
+        if (ativo && requisicao === geracao) {
+          if (lerGrant()?.usuario.auth_user_id === nova.user.id && await servidorIndisponivel()) {
+            if (ativo && requisicao === geracao && restaurarOffline()) return
+          }
+          if (ativo && requisicao === geracao) { setUsuario(null); setAcessoOffline(false) }
+        }
       } finally {
         if (ativo && requisicao === geracao) setCarregando(false)
       }
     }
+    if (!navigator.onLine) restaurarOffline()
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (ativo && !recebeuEvento) void aplicarSessao(session)
     }).catch(() => { if (ativo && !recebeuEvento) setCarregando(false) })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       recebeuEvento = true
       // Do not await Supabase requests inside its Auth callback/lock.
       const timer = window.setTimeout(() => {
         timers.delete(timer)
-        if (ativo) void aplicarSessao(session)
+        if (ativo) void aplicarSessao(session, true, event === 'SIGNED_OUT')
       }, 0)
       timers.add(timer)
     })
-    const atualizarPerfil = () => { if (sessaoAtual) void aplicarSessao(sessaoAtual, false) }
+    const atualizarPerfil = () => {
+      if (offline && !lerGrant()) {
+        offline = false; setAcessoOffline(false); setUsuario(null)
+      }
+      if (sessaoAtual) void aplicarSessao(sessaoAtual, false)
+      else if (offline && navigator.onLine) {
+        void supabase.auth.getSession().then(({ data: { session } }) => {
+          if (ativo && session) void aplicarSessao(session, false)
+        })
+      }
+    }
     window.addEventListener('focus', atualizarPerfil)
+    window.addEventListener('online', atualizarPerfil)
     const interval = window.setInterval(atualizarPerfil, 60000)
     return () => {
       ativo = false; geracao++; subscription.unsubscribe()
       window.removeEventListener('focus', atualizarPerfil)
+      window.removeEventListener('online', atualizarPerfil)
       window.clearInterval(interval)
       timers.forEach(timer => window.clearTimeout(timer))
     }
   }, [])
 
   async function sair() {
+    limparGrant()
+    setAcessoOffline(false); setUsuario(null); setUser(null); setSession(null)
     const { error } = await supabase.auth.signOut()
 
     if (error) {
@@ -101,6 +158,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         user,
         usuario,
         carregando,
+        acessoOffline,
         sair,
       }}
     >
