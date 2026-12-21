@@ -33,6 +33,11 @@ begin
       perform public.registrar_venda_offline(loja,cliente,operador,'PRAZO',null,7,itens,gen_random_uuid(),terminal,momento,gen_random_uuid());
     exception when raise_exception then bloqueado:=sqlerrm like 'Sessão inválida%'; end;
     if not bloqueado then raise exception 'Operador substituído'; end if;
+    bloqueado:=false;
+    begin
+      perform public.registrar_venda_offline(loja,cliente,operador,'PRAZO',null,7,itens,gen_random_uuid(),terminal,now()-interval '31 days',operador);
+    exception when raise_exception then bloqueado:=sqlerrm like 'Venda com mais de 30 dias%'; end;
+    if not bloqueado then raise exception 'Data antiga aceita'; end if;
     execute 'reset role';
     if (select quantidade_estoque from public.produto where id=v_produto)<>-3 or
        (select count(*) from public.movimentacao_estoque m join public.item_venda i on i.id=m.item_venda_id where i.venda_id=v_venda_id)<>1 or
