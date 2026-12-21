@@ -40,22 +40,44 @@ O acesso offline precisa de autorização local limitada e não pode garantir re
 
 - [x] Fundação — esquema local versionado e operações transacionais de fila, com testes automatizados.
 - [x] PWA — manifesto, ícones e precache do build. A nova versão aguarda o fechamento das abas controladas para ativar.
-- [ ] Catálogo local
-- [ ] Identidade offline
-- [ ] Venda local
-- [ ] Consolidação
-- [ ] Sincronização
-- [ ] Operação
+- [x] Catálogo local — download paginado e snapshot completo por loja e operador.
+- [x] Identidade offline — acesso limitado ao PDV por até oito horas após a última validação online.
+- [x] Venda local — carrinho recuperável, fila persistente e romaneio provisório.
+- [x] Consolidação — RPC com origem, operador, horário e idempotência.
+- [x] Sincronização — reservas entre abas, tentativas progressivas e preservação da chave.
+- [x] Operação — painel de pendências, conflitos, reenvio e impressão provisória.
 - [ ] Homologação e publicação
 
 ## Verificação inicial
 
-- `cd frontend; node --test tests/offline-database.test.mjs`
+- `cd frontend; node --test tests/offline-*.test.mjs`
 - `cd frontend; npm run build`
 - `cd frontend; npm run lint`
 - Validado no Edge com Playwright que a página de login recarrega sem rede após a instalação e ativação do service worker.
-- O PDV ainda exige conexão. A fila está disponível como infraestrutura e ainda não envia operações ao Supabase.
-- A liberação offline depende dos marcos seguintes e de homologação com Supabase real.
+- Fluxo de venda offline, recuperação do carrinho, recarga, reconexão e perda da primeira resposta testados no Edge com Supabase simulado.
+- Migrações e teste SQL de vendas offline executados em PostgreSQL em memória com autenticação simulada. A concorrência real e o ambiente hospedado ainda precisam de homologação.
+- O marco de homologação e publicação permanece pendente.
+
+## Uso e implantação
+
+1. Em homologação, aplicar as migrações do Supabase, incluindo `20261221124255_rastreio_vendas_offline.sql` e `20261221125549_limita_data_venda_offline.sql`, antes de publicar o frontend correspondente.
+2. Servir o frontend por HTTPS. Service Worker e Web Locks exigem contexto seguro, com exceção de localhost para testes.
+3. Entrar online com o operador e abrir o PDV para preparar o catálogo. Confirmar que a loja usa a política `PERMITIR` para vender com estoque flexível durante a queda.
+4. Desligar a rede, registrar uma venda, recarregar a página e conferir a fila. A impressão local é provisória e não tem validade fiscal.
+5. Reconectar com a mesma conta. A fila envia a venda com a chave original e preserva os dados até a confirmação. Revisar os conflitos no painel.
+6. Validar em banco real os movimentos, o financeiro, o vencimento, a auditoria, dois caixas simultâneos e sessões revogadas antes da liberação gradual.
+
+O pagamento por Pix ou cartão exige confirmação explícita do operador após verificar o recebimento externo. O sistema não autoriza transações nesses meios.
+
+O acesso offline depende do navegador previamente preparado e de uma autorização local ainda válida. A revogação só pode ser conhecida ao reconectar. Os dados locais podem ser acessados por quem controla o dispositivo. Usar contas e dispositivos protegidos, evitar limpeza do navegador com pendências e manter backup operacional. As vendas pendentes ficam vinculadas ao operador que as criou.
+
+O estoque exibido localmente é estimado. A RPC aplica as movimentações consolidadas e a política vigente no servidor. Uma mudança de política ou desativação de cadastro pode gerar conflito que requer análise. Reenvios preservam a operação original.
+
+Vendas ainda não consolidadas com mais de 30 dias exigem conciliação manual. A data do terminal é limitada a dez minutos no futuro. Repetições de vendas já consolidadas continuam idempotentes.
+
+## Teste no navegador
+
+Com o build de produção servido por `npm run preview -- --host 127.0.0.1 --port 4175`, executar em `frontend` o comando `npx --package @playwright/cli playwright-cli run-code --filename tests/offline-pdv.browser.js` em uma sessão de navegador aberta. O teste usa respostas simuladas e não grava no Supabase hospedado.
 
 ## Cuidados de dependências
 
