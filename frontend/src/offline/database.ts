@@ -1,0 +1,132 @@
+import Dexie, { type Table } from 'dexie'
+
+export interface OfflineScope {
+  tenantId: string
+  userId: string
+}
+
+// Exact RPC arguments are retained across retries.
+export interface VendaLocalPayload {
+  p_tenant_id: string
+  p_cliente_id: string
+  p_vendedor_id: string
+  p_tipo: 'AVISTA' | 'PRAZO'
+  p_forma: 'DINHEIRO' | 'CARTAO' | 'PIX' | null
+  p_prazo: number | null
+  p_chave: string
+  p_itens: { produto_id: string; quantidade: number; preco: number }[]
+}
+
+export type QueueStatus = 'pending' | 'syncing' | 'synced' | 'conflict'
+
+export interface VendaLocal extends OfflineScope {
+  id: string
+  terminalId: string
+  occurredAt: string
+  payload: VendaLocalPayload
+  // Display data captured at sale time for a provisional receipt.
+  receipt: Record<string, unknown>
+  status: QueueStatus
+  attempts: number
+  nextAttemptAt: number
+  leaseToken?: string
+  leaseUntil?: number
+  serverId?: string
+  confirmedAt?: string
+  lastError?: string
+}
+
+export interface CatalogSnapshot extends OfflineScope {
+  kind: 'produtos' | 'clientes' | 'vendedores' | 'loja'
+  updatedAt: string
+  records: unknown[]
+}
+
+export class OfflineDatabase extends Dexie {
+  vendas!: Table<VendaLocal, string>
+  catalogs!: Table<CatalogSnapshot, [string, string, string]>
+
+  constructor(name = 'inflowmarket-offline') {
+    super(name)
+    this.version(1).stores({
+      vendas: 'id, [tenantId+userId], [tenantId+userId+status]',
+      catalogs: '[tenantId+userId+kind], [tenantId+userId]',
+    })
+  }
+}
+
+export const offlineDb = new OfflineDatabase()
+
+export type NovaVendaLocal = Pick<VendaLocal,
+  'id' | 'tenantId' | 'userId' | 'terminalId' | 'occurredAt' | 'payload' | 'receipt'>
+
+export async function enfileirarVenda(input: NovaVendaLocal, db = offlineDb): Promise<VendaLocal> {
+  if (!input.id || input.id !== input.payload.p_chave ||
+      !input.userId || !input.terminalId || input.tenantId !== input.payload.p_tenant_id) {
+    throw new Error('Identificação da venda local inválida.')
+  }
+  const snapshot = structuredClone(input)
+  return db.transaction('rw', db.vendas, async () => {
+    const existing = await db.vendas.get(snapshot.id)
+    if (existing) {
+      if (existing.tenantId !== snapshot.tenantId || existing.userId !== snapshot.userId ||
+          existing.terminalId !== snapshot.terminalId || existing.occurredAt !== snapshot.occurredAt ||
+          JSON.stringify(existing.payload) !== JSON.stringify(snapshot.payload) ||
+          JSON.stringify(existing.receipt) !== JSON.stringify(snapshot.receipt)) {
+        throw new Error('A chave já pertence a outra operação.')
+      }
+      return existing
+    }
+    const sale: VendaLocal = { ...snapshot, status: 'pending', attempts: 0, nextAttemptAt: 0 }
+    await db.vendas.add(sale)
+    return sale
+  })
+}
+
+export function listarVendasLocais(scope: OfflineScope, db = offlineDb): Promise<VendaLocal[]> {
+  return db.vendas.where('[tenantId+userId]').equals([scope.tenantId, scope.userId]).toArray()
+}
+
+// The lease is acquired in one IndexedDB transaction across browser tabs.
+export async function reservarVenda(
+  scope: OfflineScope, token: string, now = Date.now(), leaseMs = 60_000, db = offlineDb,
+): Promise<VendaLocal | undefined> {
+  if (!token || leaseMs <= 0) throw new Error('Reserva inválida.')
+  return db.transaction('rw', db.vendas, async () => {
+    const sales = await listarVendasLocais(scope, db)
+    const sale = sales
+      .filter(v => (v.status === 'pending' && v.nextAttemptAt <= now) ||
+        (v.status === 'syncing' && (v.leaseUntil ?? 0) <= now))
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))[0]
+    if (!sale) return undefined
+    const reserved: VendaLocal = {
+      ...sale, status: 'syncing', attempts: sale.attempts + 1,
+      leaseToken: token, leaseUntil: now + leaseMs,
+    }
+    await db.vendas.put(reserved)
+    return reserved
+  })
+}
+
+export type ResultadoReserva =
+  | { status: 'synced'; serverId: string; confirmedAt: string }
+  | { status: 'pending'; nextAttemptAt: number; error: string }
+  | { status: 'conflict'; error: string }
+
+export async function concluirReserva(
+  id: string, token: string, result: ResultadoReserva, db = offlineDb,
+): Promise<boolean> {
+  return db.transaction('rw', db.vendas, async () => {
+    const sale = await db.vendas.get(id)
+    if (!sale || sale.status !== 'syncing' || sale.leaseToken !== token) return false
+    const { leaseToken: _token, leaseUntil: _until, lastError: _error, ...rest } = sale
+    if (result.status === 'synced') {
+      await db.vendas.put({ ...rest, status: 'synced', serverId: result.serverId, confirmedAt: result.confirmedAt })
+    } else if (result.status === 'pending') {
+      await db.vendas.put({ ...rest, status: 'pending', nextAttemptAt: result.nextAttemptAt, lastError: result.error })
+    } else {
+      await db.vendas.put({ ...rest, status: 'conflict', lastError: result.error })
+    }
+    return true
+  })
+}

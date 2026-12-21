@@ -1,0 +1,72 @@
+import 'fake-indexeddb/auto'
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import {
+  OfflineDatabase, enfileirarVenda, listarVendasLocais, reservarVenda, concluirReserva,
+} from '../src/offline/database.ts'
+
+let db
+const scope = { tenantId: 'loja-a', userId: 'operador-a' }
+function sale(id = 'venda-1', tenantId = scope.tenantId) {
+  return {
+    id, ...scope, tenantId, terminalId: 'terminal-1', occurredAt: '2026-12-21T12:00:00.000Z',
+    payload: {
+      p_chave: id, p_tenant_id: tenantId, p_cliente_id: 'cliente', p_vendedor_id: 'vendedor',
+      p_tipo: 'PRAZO', p_forma: null, p_prazo: 7,
+      p_itens: [{ produto_id: 'tomate', quantidade: 2, preco: 5 }],
+    },
+    receipt: { cliente: 'Cliente' },
+  }
+}
+beforeEach(() => { db = new OfflineDatabase('test-' + crypto.randomUUID()) })
+afterEach(async () => { await db.delete() })
+
+test('persists an immutable sale across connections and isolates scopes', async () => {
+  const input = sale()
+  await enfileirarVenda(input, db)
+  input.payload.p_itens[0].preco = 99
+  const reopened = new OfflineDatabase(db.name)
+  try {
+    assert.equal((await listarVendasLocais(scope, reopened))[0].payload.p_itens[0].preco, 5)
+    assert.equal((await listarVendasLocais({ ...scope, tenantId: 'outra' }, reopened)).length, 0)
+    assert.equal((await listarVendasLocais({ ...scope, userId: 'outro' }, reopened)).length, 0)
+  } finally { reopened.close() }
+})
+
+test('same key is idempotent and cannot change payload', async () => {
+  await enfileirarVenda(sale(), db)
+  await enfileirarVenda(sale(), db)
+  const changed = sale()
+  changed.payload.p_itens[0].preco = 9
+  await assert.rejects(enfileirarVenda(changed, db), /outra operação/)
+  assert.equal((await listarVendasLocais(scope, db)).length, 1)
+})
+
+test('leases prevent simultaneous claims and recover after expiry', async () => {
+  await enfileirarVenda(sale(), db)
+  const results = await Promise.all([
+    reservarVenda(scope, 'aba-1', 100, 10, db),
+    reservarVenda(scope, 'aba-2', 100, 10, db),
+  ])
+  assert.equal(results.filter(Boolean).length, 1)
+  const winner = results.find(Boolean)
+  const recovered = await reservarVenda(scope, 'aba-3', 111, 10, db)
+  assert.equal(recovered.attempts, 2)
+  assert.equal(await concluirReserva(winner.id, winner.leaseToken, {
+    status: 'synced', serverId: 'servidor', confirmedAt: 'agora',
+  }, db), false)
+  assert.equal(await concluirReserva(recovered.id, 'aba-3', {
+    status: 'synced', serverId: 'servidor', confirmedAt: 'agora',
+  }, db), true)
+  assert.equal(await reservarVenda(scope, 'aba-4', 200, 10, db), undefined)
+})
+
+test('retries respect scheduled time and conflicts remain available for review', async () => {
+  await enfileirarVenda(sale(), db)
+  await reservarVenda(scope, 'a', 100, 10, db)
+  await concluirReserva('venda-1', 'a', { status: 'pending', nextAttemptAt: 200, error: 'rede' }, db)
+  assert.equal(await reservarVenda(scope, 'b', 199, 10, db), undefined)
+  await reservarVenda(scope, 'b', 200, 10, db)
+  await concluirReserva('venda-1', 'b', { status: 'conflict', error: 'acesso' }, db)
+  assert.equal((await listarVendasLocais(scope, db))[0].status, 'conflict')
+})
