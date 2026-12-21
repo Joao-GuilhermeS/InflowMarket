@@ -64,7 +64,7 @@ export function AppSidebar({
         label="Principal"
         onNavigate={onNavigate}
       />
-      {podeAcessarRota(userProfile, '/entradas') && <NavigationGroup
+      {podeAcessarRota(userProfile, '/fornecedores') && <NavigationGroup
         items={operationalNavigation}
         label="Operação"
         onNavigate={onNavigate}

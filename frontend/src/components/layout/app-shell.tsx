@@ -122,11 +122,11 @@ export function AppShell({
         {moreOpen && (
           <div className="bottom-nav-more">
             {podeAcessarRota(userProfile, '/financeiro') && <BottomMoreLink icon={Wallet} label="Contas a receber" onClick={() => setMoreOpen(false)} to="/financeiro" />}
-            {podeAcessarRota(userProfile, '/') && <BottomMoreLink
+            {podeAcessarRota(userProfile, '/dashboard') && <BottomMoreLink
               icon={Home}
-              label="Visão geral"
+              label="Dashboard"
               onClick={() => setMoreOpen(false)}
-              to="/"
+              to="/dashboard"
             />}
             {[...operationalNavigation, ...systemNavigation].filter(item => podeAcessarRota(userProfile, item.to)).map((item) => (
               <BottomMoreLink

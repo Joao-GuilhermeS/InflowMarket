@@ -1,0 +1,51 @@
+.dx-page { padding: clamp(16px, 2.5vw, 36px); max-width: 1600px; margin: auto; color: var(--foreground); }
+.dx-header,.dx-actions,.dx-tabs,.dx-filters,.dx-kpi-title { display:flex; align-items:center; gap:12px; }
+.dx-header { justify-content:space-between; flex-wrap:wrap; margin-bottom:24px; }
+.dx-header h1 { font-size:clamp(26px,3vw,38px); font-weight:700; letter-spacing:-.045em; margin:4px 0; }
+.dx-page p,.dx-page small,.dx-eyebrow { color:var(--muted-foreground); }
+.dx-eyebrow { font-size:12px; font-weight:600; }
+.dx-actions { flex-wrap:wrap; }
+.dx-actions a,.dx-actions button,.dx-tabs button,.dx-filters input { border:1px solid var(--border); border-radius:10px; padding:9px 12px; background:var(--card); color:var(--foreground); }
+.dx-actions a { display:inline-flex; align-items:center; gap:8px; }
+.dx-actions .dx-primary { background:var(--primary); color:var(--primary-foreground); }
+.dx-filters { flex-wrap:wrap; margin-bottom:20px; padding:12px; background:var(--card); border:1px solid var(--border); border-radius:16px; }
+.dx-tabs { gap:4px; flex-wrap:wrap; }
+.dx-tabs button[aria-pressed=true] { background:var(--primary); color:var(--primary-foreground); }
+.dx-filters label { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted-foreground); }
+.dx-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:16px; }
+.dx-card,.dx-strip { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 3px 12px #142c4810; min-width:0; }
+.dx-main-kpis { grid-column:span 4; display:flex; flex-direction:column; gap:12px; min-width:0; }
+.dx-two { display:grid; grid-template-columns:1fr 1fr; gap:12px; flex:1; }
+.dx-kpi { display:flex; flex-direction:column; justify-content:center; gap:9px; padding:16px; }
+.dx-highlight { background:linear-gradient(125deg,#1268ae,#5553c4); color:white; flex:1; }
+.dx-highlight small { color:#e0e7ff; }
+.dx-kpi-title { justify-content:space-between; font-size:13px; }
+.dx-kpi strong { font-size:clamp(18px,2vw,30px); letter-spacing:-.04em; overflow-wrap:anywhere; }
+.dx-sales { grid-column:span 8; }
+.dx-card h2 { font-size:18px; font-weight:650; display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+.dx-card p { font-size:13px; margin-bottom:12px; }
+.dx-chart { height:260px; width:100%; min-width:0; }
+.dx-card details { font-size:12px; margin-top:8px; }
+.dx-table { max-height:250px; overflow:auto; }
+.dx-table td,.dx-table th { padding:5px 10px; text-align:left; }
+.dx-full,.dx-strip { grid-column:span 12; }
+.dx-half { grid-column:span 6; min-width:0; }
+.dx-half>.dx-card { height:100%; }
+.dx-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:14px; }
+.dx-strip div { display:flex; flex-direction:column; gap:5px; }
+.dx-payment { display:flex; align-items:center; flex-wrap:wrap; gap:24px; }
+.dx-donut { position:relative; width:200px; height:180px; }
+.dx-donut>div:last-child { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
+.dx-legend { display:flex; flex-direction:column; gap:8px; }
+.dx-legend button,.dx-list div,.dx-activity a { display:flex; align-items:center; gap:8px; }
+.dx-legend i { width:10px; height:10px; border-radius:50%; }
+.dx-legend span,.dx-list dd,.dx-activity strong { margin-left:auto; }
+.dx-list div,.dx-activity a { padding:9px 0; border-bottom:1px solid var(--border); }
+.dx-card a { color:var(--primary); }
+.dx-activity span { display:flex; flex-direction:column; }
+.dx-alerts { display:grid; gap:10px; color:var(--destructive); }
+.dx-regular { color:var(--success-foreground); }
+.dx-empty,.dx-skeleton { padding:36px 12px; color:var(--muted-foreground); }
+@media(max-width:1050px) { .dx-main-kpis,.dx-sales { grid-column:span 12; } .dx-main-kpis { flex-direction:row; } .dx-main-kpis>* { flex:1; } }
+@media(max-width:650px) { .dx-half { grid-column:span 12; } .dx-main-kpis { flex-direction:column; } .dx-card { padding:14px; } .dx-chart { height:220px; } .dx-filters label { flex:1; flex-wrap:wrap; } .dx-filters input { max-width:100%; } }
+.dx-two .dx-kpi strong { font-size:clamp(16px,1.45vw,23px); }

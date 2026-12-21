@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   Package,
-  PackageOpen,
   Receipt,
   ShoppingCart,
   Truck,
@@ -19,7 +18,7 @@ export interface NavigationItem {
 }
 
 export const primaryNavigation: NavigationItem[] = [
-  { label: 'Visão geral', to: '/', icon: LayoutDashboard, end: true },
+  { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard, end: true },
   { label: 'Nova venda', to: '/pdv', icon: ShoppingCart },
   { label: 'Vendas', to: '/vendas', icon: Receipt },
   { label: 'Contas a receber', to: '/financeiro', icon: Wallet },
@@ -28,7 +27,6 @@ export const primaryNavigation: NavigationItem[] = [
 ]
 
 export const operationalNavigation: NavigationItem[] = [
-  { label: 'Entradas', to: '/entradas', icon: PackageOpen },
   { label: 'Fornecedores', to: '/fornecedores', icon: Truck },
 ]
 
