@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { resumoExtrato, filtrarExtrato, valorMovimentacao } from '../src/features/financeiro/statement.ts'
 import { extrato } from '../src/features/financeiro/model.ts'
 import { gerarCSV } from '../src/features/financeiro/exports.ts'
-import { codigoRomaneio, resumoOperacao } from '../src/features/romaneio/model.ts'
+import { codigoRomaneio, saldoDevolucao } from '../src/features/romaneio/model.ts'
 
 const compra={id:'v-v1',clienteId:'c1',data:'2026-10-01T12:00:00-03:00',descricao:'Compra a prazo',pedido:'#101',valor:100,saldo:100,forma:'—'}
 const parcial={id:'p-p1',clienteId:'c1',data:'2026-10-03T12:00:00-03:00',descricao:'Pagamento parcial',pedido:'#101',valor:-40,saldo:60,forma:'PIX',pagamentoId:'p1'}
@@ -20,16 +20,11 @@ test('CSV protege fórmulas e separa crédito e débito em colunas numéricas',(
   assert.ok(csv.startsWith('\uFEFF'));assert.ok(csv.includes("'=HYPERLINK"));assert.ok(csv.includes('"40,00";"";"60,00"'))
 })
 const venda={numeroRomaneio:9,dataVenda:'2026-01-01T01:00:00Z',status:'EM_ABERTO',itens:[{id:'i1',produto:'Arroz',quantidade:5,unidade:'kg',precoUnitario:10,valorTotal:50}]}
-test('romaneio distingue saída, entrega parcial, conclusão e devolução',()=>{
+test('romaneio identifica documento e limita devoluções',()=>{
   assert.equal(codigoRomaneio(venda),'ROM-2025-0009')
-  assert.equal(resumoOperacao(venda,{registros:[],devolvidos:{}}).status,'Pendente')
-  const saida={id:'r1',tipo:'SAIDA',data:'2026-01-01',detalhes:{entregador:'João'}}
-  assert.equal(resumoOperacao(venda,{registros:[saida],devolvidos:{}}).status,'Em trânsito')
-  const entrega={id:'r2',tipo:'ENTREGA',data:'2026-01-02',detalhes:{itens:[{item_id:'i1',quantidade:2}]}}
-  const parcial=resumoOperacao(venda,{registros:[saida,entrega],devolvidos:{i1:1}})
-  assert.equal(parcial.status,'Entregue parcial');assert.equal(parcial.itens[0].pendente,3);assert.equal(parcial.itens[0].disponivelDevolucao,4)
-  assert.equal(resumoOperacao(venda,{registros:[{...entrega,detalhes:{itens:[{item_id:'i1',quantidade:5}]}}],devolvidos:{}}).status,'Concluído')
-  assert.equal(resumoOperacao(venda,{registros:[],devolvidos:{i1:5}}).status,'Devolvido')
+  assert.equal(saldoDevolucao(5,2),3)
+  assert.equal(saldoDevolucao(5,5),0)
+  assert.equal(saldoDevolucao(1,2),0)
 })
 test('devolução mista abate apenas a dívida e informa o estorno',()=>{
   const eventos=extrato({clientes:[],vendas:[{id:'v1',cliente_id:'c1',numero:101,data_venda:compra.data,tipo_venda:'PRAZO',status:'PAGA',valor_total:100}],pagamentos:[{id:'p1',cliente_id:'c1',data:parcial.data,valor:40,forma_pagamento:'PIX',status:'REGISTRADO'}],aplicacoes:[],devolucoes:[{id:'d1',venda_id:'v1',valor_total:80,valor_abatido:60,valor_estornado:20,estorno_externo:true,status:'REGISTRADA',data:'2026-10-04T12:00:00-03:00'}]},'c1')

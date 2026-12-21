@@ -9,23 +9,20 @@ export default async (page) => {
   const company={nome:'Inflow Market • Loja de demonstração',logo:null,documento:'00.000.000/0001-00',telefone:'(85) 3333-0101',endereco:'Av. Central, 500 • Fortaleza / CE'}
   let items=[{id:'i1',venda_id:'v1',produto_id:'prod1',quantidade:4,preco_unitario:20,valor_total:80},{id:'i2',venda_id:'v1',produto_id:'prod2',quantidade:1,preco_unitario:20,valor_total:20}]
   let products=[{id:'prod1',nome:'Camisa linho natural',unidade:'un'},{id:'prod2',nome:'Ecobag algodão',unidade:'un'}]
-  const records=[],returns=[],returnItems=[]
+  const returns=[],returnItems=[]
   const payments=[{id:'p1',cliente_id:'c1',valor:40,data:'2026-10-03T12:00:00-03:00',forma_pagamento:'PIX',status:'REGISTRADO',observacao:null}]
   await page.route('**/src/context/AuthContext.tsx*',route=>route.fulfill({contentType:'application/javascript',body:`export const useAuth=()=>({user:{id:'u1'},usuario:{id:'u1',tenant_id:'t1',nome:'Gerente de teste',perfil:'GERENTE'},carregando:false,sair:async()=>{}});export const AuthProvider=({children})=>children;`}))
   await page.route('**/rest/v1/**',async route=>{
     const url=new URL(route.request().url()),table=url.pathname.split('/').at(-1)
     let data=[]
-    if(table==='registrar_romaneio_evento'){
+    if(table==='registrar_devolucao_venda'){
       const input=route.request().postDataJSON()
-      records.push({id:'r'+records.length,tipo:input.p_tipo,data:input.p_data,detalhes:input.p_detalhes,usuario:{nome:'João Silva'}})
-      if(input.p_tipo==='DEVOLUCAO'){
-        const total=input.p_detalhes.itens.reduce((s,i)=>s+i.quantidade*items.find(x=>x.id===i.item_id).preco_unitario,0)
-        const credit=Math.min(sale.saldo,total),id='d'+returns.length
-        returns.push({id,venda_id:'v1',valor_total:total,valor_abatido:credit,valor_estornado:total-credit,estorno_externo:total>credit,status:'REGISTRADA',data:input.p_data})
-        sale.saldo-=credit
-        for(const i of input.p_detalhes.itens)returnItems.push({id:'di'+returnItems.length,item_venda_id:i.item_id,quantidade:i.quantidade,devolucao:{venda_id:'v1',status:'REGISTRADA'}})
-      }
-      data='r'+(records.length-1)
+      const total=input.p_detalhes.itens.reduce((s,i)=>s+i.quantidade*items.find(x=>x.id===i.item_id).preco_unitario,0)
+      const credit=Math.min(sale.saldo,total),id='d'+returns.length
+      returns.push({id,venda_id:'v1',valor_total:total,valor_abatido:credit,valor_estornado:total-credit,estorno_externo:total>credit,status:'REGISTRADA',data:input.p_data})
+      sale.saldo-=credit
+      for(const i of input.p_detalhes.itens)returnItems.push({id:'di'+returnItems.length,item_venda_id:i.item_id,quantidade:i.quantidade,devolucao:{venda_id:'v1',status:'REGISTRADA'}})
+      data=id
     }else if(table==='venda')data=url.searchParams.has('id')?sale:[sale]
     else if(table==='cliente')data=url.searchParams.has('id')?customer:[customer]
     else if(table==='usuario')data=url.searchParams.has('id')?user:[user]
@@ -33,7 +30,6 @@ export default async (page) => {
     else if(table==='romaneio')data={numero:892}
     else if(table==='item_venda')data=items
     else if(table==='produto')data=products
-    else if(table==='romaneio_evento')data=records
     else if(table==='item_devolucao')data=returnItems
     else if(table==='pagamento')data=payments
     else if(table==='pagamento_aplicacao')data=[{id:'a1',pagamento_id:'p1',venda_id:'v1',valor_aplicado:40}]
@@ -42,30 +38,18 @@ export default async (page) => {
   })
   await page.setViewportSize({width:1440,height:1100})
   await page.goto('http://127.0.0.1:3183/vendas/v1/romaneio')
-  await page.getByRole('heading',{name:'Checklist de produtos'}).waitFor()
+  await page.getByRole('heading',{name:'Produtos da venda'}).waitFor()
   await page.locator('.rom-code img').waitFor()
-  await page.getByRole('button',{name:'Registrar saída',exact:true}).click()
-  await page.getByLabel('Motorista / entregador').fill('Carlos Nascimento')
-  await page.getByLabel('Responsável pelo recebimento').fill('Ana Oliveira')
-  await page.getByRole('button',{name:'Confirmar registro'}).click()
-  await page.getByText('Em trânsito',{exact:true}).first().waitFor()
-  await page.getByRole('button',{name:'Registrar entrega',exact:true}).click()
-  await page.getByLabel('Quantidade de Camisa linho natural').fill('2')
-  await page.getByRole('button',{name:'Confirmar registro'}).click()
-  await page.getByText('Entregue parcial',{exact:true}).first().waitFor()
-  await page.screenshot({path:'output/playwright/romaneio-desktop.png',fullPage:true,animations:'disabled'})
+  if(await page.getByRole('button',{name:'Registrar entrega',exact:true}).count()) throw Error('Acompanhamento disponível')
   await page.getByRole('button',{name:'Registrar devolução',exact:true}).click()
   await page.getByLabel('Quantidade de Camisa linho natural').fill('1')
   await page.getByLabel('Motivo da devolução').fill('Cliente solicitou troca do tamanho.')
-  await page.getByRole('button',{name:'Confirmar registro'}).click()
+  await page.getByRole('button',{name:'Confirmar devolução'}).click()
   await page.getByText('Saldo devedor atual: R$ 40,00',{exact:true}).waitFor()
-  if(records.length!==3)throw Error('Registros operacionais divergentes')
-  await page.getByLabel('Buscar produto no romaneio').fill('camisa')
+  if(returns.length!==1)throw Error('Devolução não registrada')
   await page.emulateMedia({media:'print'})
-  if(await page.locator('.rom-filtered-row').isVisible()!==true)throw Error('A impressão perdeu produtos ocultos pelo filtro')
   await page.pdf({path:'output/playwright/romaneio-a5.pdf',format:'A5',preferCSSPageSize:true,printBackground:true})
   await page.emulateMedia({media:'screen'})
-  await page.getByLabel('Buscar produto no romaneio').fill('')
   await page.setViewportSize({width:375,height:812})
   await page.screenshot({path:'output/playwright/romaneio-mobile.png',fullPage:true,animations:'disabled'})
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('Overflow mobile do romaneio')
@@ -102,11 +86,11 @@ export default async (page) => {
   products=items.map((i,n)=>({id:i.produto_id,nome:`Produto de conferência ${n+1} • descrição detalhada para expedição`,unidade:'un'}))
   sale.valor_total=360
   await page.goto('http://127.0.0.1:3183/vendas/v1/romaneio')
-  await page.getByRole('heading',{name:'Checklist de produtos'}).waitFor()
+  await page.getByRole('heading',{name:'Produtos da venda'}).waitFor()
   await page.locator('.rom-code img').waitFor()
   await page.emulateMedia({media:'print'})
   await page.pdf({path:'output/playwright/romaneio-a5-longo.pdf',format:'A5',preferCSSPageSize:true,printBackground:true})
   await page.emulateMedia({media:'screen'})
   if(errors.length)throw Error(errors.join('\n'))
-  return {result:'PASS: saída, entrega parcial, devolução, filtros, saldos, CSV, mobile e PDFs A5',errors}
+  return {result:'PASS: documento, devolução, saldos, CSV, mobile e PDFs A5',errors}
 }

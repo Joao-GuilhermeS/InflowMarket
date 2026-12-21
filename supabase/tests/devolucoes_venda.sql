@@ -21,60 +21,47 @@ begin
     perform set_config('request.jwt.claim.sub',am::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',am,'role','authenticated')::text,true);
     execute 'set local role authenticated';
-    perform public.registrar_romaneio_evento(va,'SAIDA',transacao,'{"entregador":"Motorista teste"}',gen_random_uuid());
-    detalhes:=jsonb_build_object('itens',jsonb_build_array(jsonb_build_object('item_id',item,'quantidade',2)),'observacao','Entrega parcial');
-    evento:=public.registrar_romaneio_evento(va,'ENTREGA',transacao,detalhes,chave);
-    repetido:=public.registrar_romaneio_evento(va,'ENTREGA',transacao,detalhes,chave);
-    if evento<>repetido or (select count(*) from public.romaneio_evento where venda_id=va)<>2 then raise exception 'FAIL: delivery/idempotency'; end if;
+    if to_regprocedure('public.registrar_romaneio_evento(uuid,text,timestamptz,jsonb,uuid)') is not null then
+      raise exception 'RPC de acompanhamento ainda existe';
+    end if;
     rejeitado:=false;
     begin
-      perform public.registrar_romaneio_evento(va,'ENTREGA',transacao,jsonb_build_object('itens',jsonb_build_array(jsonb_build_object('item_id',item,'quantidade',4))),gen_random_uuid());
-    exception when raise_exception then rejeitado:=sqlerrm like 'Quantidade excede%'; end;
-    if not rejeitado then raise exception 'FAIL: overdelivery'; end if;
-    rejeitado:=false;
-    begin
-      insert into public.romaneio_evento(tenant_id,venda_id,usuario_id,tipo,data,detalhes,chave) values(ta,va,um,'OBSERVACAO',transacao,'{}',gen_random_uuid());
-    exception when insufficient_privilege then rejeitado:=true; end;
-    if not rejeitado then raise exception 'FAIL: direct writes bypass RPC'; end if;
-    rejeitado:=false;
-    begin
-      perform public.registrar_romaneio_evento(vb,'SAIDA',transacao,'{"entregador":"Teste"}',gen_random_uuid());
+      perform public.registrar_devolucao_venda(vb,transacao,'{}',gen_random_uuid());
     exception when raise_exception then rejeitado:=sqlerrm like 'Venda não encontrada%'; end;
-    if not rejeitado then raise exception 'FAIL: tenant isolation'; end if;
-
+    if not rejeitado then raise exception 'Acesso externo permitido'; end if;
     detalhes:=jsonb_build_object('itens',jsonb_build_array(jsonb_build_object('item_id',item,'quantidade',2)),'observacao','Devolução teste','estorno_confirmado',false);
-    perform public.registrar_romaneio_evento(va,'DEVOLUCAO',transacao,detalhes,gen_random_uuid());
+    evento:=public.registrar_devolucao_venda(va,transacao,detalhes,chave);
+    repetido:=public.registrar_devolucao_venda(va,transacao,detalhes,chave);
+    if evento<>repetido then raise exception 'Repeticao duplicada'; end if;
     if (select quantidade_estoque from public.produto where id=v_produto_id)<>12 or (select saldo from public.venda where id=va)<>20 or
       (select saldo_devedor from public.conta_cliente where cliente_id=ca)<>20 or
       not exists(select 1 from public.devolucao where venda_id=va and valor_abatido=40 and valor_estornado=0) then raise exception 'FAIL: return stock/debt'; end if;
     rejeitado:=false;
     begin
-      perform public.registrar_romaneio_evento(va,'DEVOLUCAO',transacao,detalhes,gen_random_uuid());
+      perform public.registrar_devolucao_venda(va,transacao,detalhes,gen_random_uuid());
     exception when raise_exception then rejeitado:=sqlerrm like 'Confirme o estorno externo%'; end;
     if not rejeitado then raise exception 'FAIL: unconfirmed refund'; end if;
     detalhes:=detalhes||'{"estorno_confirmado":true}';
-    perform public.registrar_romaneio_evento(va,'DEVOLUCAO',transacao,detalhes,gen_random_uuid());
+    perform public.registrar_devolucao_venda(va,transacao,detalhes,gen_random_uuid());
     if (select quantidade_estoque from public.produto where id=v_produto_id)<>14 or (select saldo from public.venda where id=va)<>0 or
       (select status from public.venda where id=va)<>'PAGA' or (select saldo_devedor from public.conta_cliente where cliente_id=ca)<>0 or
       not exists(select 1 from public.devolucao where venda_id=va and valor_abatido=20 and valor_estornado=20) or
       (select count(*) from public.movimentacao_estoque where produto_id=v_produto_id and tipo='DEVOLUCAO')<>2 then raise exception 'FAIL: mixed refund, stock or settlement'; end if;
     rejeitado:=false;
     begin
-      perform public.registrar_romaneio_evento(va,'DEVOLUCAO',transacao,detalhes,gen_random_uuid());
+      perform public.registrar_devolucao_venda(va,transacao,detalhes,gen_random_uuid());
     exception when raise_exception then rejeitado:=sqlerrm like 'Quantidade excede%'; end;
     if not rejeitado or (select count(*) from public.devolucao where venda_id=va)<>2 then raise exception 'FAIL: overreturn or rollback'; end if;
     perform set_config('request.jwt.claim.sub',av::text,true);
     perform set_config('request.jwt.claims',jsonb_build_object('sub',av,'role','authenticated')::text,true);
     rejeitado:=false;
     begin
-      perform public.registrar_romaneio_evento(va,'DEVOLUCAO',transacao,detalhes,gen_random_uuid());
+      perform public.registrar_devolucao_venda(va,transacao,detalhes,gen_random_uuid());
     exception when raise_exception then rejeitado:=sqlerrm like 'Apenas gerentes%'; end;
     if not rejeitado then raise exception 'FAIL: seller can return'; end if;
-    perform public.registrar_romaneio_evento(va,'OBSERVACAO',transacao,'{"observacao":"Entrega conferida pelo vendedor"}',gen_random_uuid());
-    if (select count(*) from public.romaneio_evento where venda_id=va)<>5 then raise exception 'FAIL: operational history'; end if;
     execute 'reset role';
     raise exception using errcode='ZX001',message='Rollback all validation fixtures';
   exception when sqlstate 'ZX001' then null;
   end;
 end $validation$;
-select 'PASS: dispatch, partial delivery, idempotency, quantity limits, stock reintegration, debt reduction, mixed external refund, role/tenant isolation, direct-write protection; fixtures rolled back' as result;
+select 'PASS: devolucao, estoque, saldo, repeticao e isolamento' as result;
