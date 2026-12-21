@@ -38,8 +38,8 @@ O acesso offline precisa de autorização local limitada e não pode garantir re
 
 ## Progresso
 
-- [ ] Fundação
-- [ ] PWA
+- [x] Fundação — esquema local versionado e operações transacionais de fila, com testes automatizados.
+- [x] PWA — manifesto, ícones e precache do build. A nova versão aguarda o fechamento das abas controladas para ativar.
 - [ ] Catálogo local
 - [ ] Identidade offline
 - [ ] Venda local
@@ -47,3 +47,16 @@ O acesso offline precisa de autorização local limitada e não pode garantir re
 - [ ] Sincronização
 - [ ] Operação
 - [ ] Homologação e publicação
+
+## Verificação inicial
+
+- `cd frontend; node --test tests/offline-database.test.mjs`
+- `cd frontend; npm run build`
+- `cd frontend; npm run lint`
+- Validado no Edge com Playwright que a página de login recarrega sem rede após a instalação e ativação do service worker.
+- O PDV ainda exige conexão. A fila está disponível como infraestrutura e ainda não envia operações ao Supabase.
+- A liberação offline depende dos marcos seguintes e de homologação com Supabase real.
+
+## Cuidados de dependências
+
+O `npm audit` inicial encontrou vulnerabilidades em dependências diretas e transitivas, incluindo ferramentas de build. Revisar os avisos e atualizar versões compatíveis em homologação antes da publicação. Evitar atualizações automáticas com `--force` sem validar o build e os testes.
