@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Plus, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { listarEquipe } from '../services/UsuarioService'
 import type { UsuarioEquipe, AcaoEquipe } from '../services/UsuarioService'
 import { UserDialog } from '../features/usuarios/UserDialog'

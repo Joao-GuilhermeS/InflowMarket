@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { AppShell } from './layout/app-shell'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { supabase } from '../lib/supabase'
 import { lerCatalogo } from '../offline/catalog'
 

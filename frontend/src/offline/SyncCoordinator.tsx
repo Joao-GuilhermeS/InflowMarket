@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { filaAlterada, sincronizarFila } from './sync'
 
 export function SyncCoordinator() {

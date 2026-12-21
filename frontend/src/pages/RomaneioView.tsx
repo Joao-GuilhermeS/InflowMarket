@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Copy, Mail, MessageCircle, PackageCheck, Printer, RotateCcw, Truck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { podeGerenciarAdministracao } from '../auth/permissions'
 import { buscarRomaneio } from '../services/VendaService'
 import type { RomaneioVenda } from '../services/VendaService'

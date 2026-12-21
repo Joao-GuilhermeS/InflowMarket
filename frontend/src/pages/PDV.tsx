@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { useCarrinho } from '../hooks/useCarrinho'
 import type { ItemCarrinho } from '../hooks/useCarrinho'
 import type { Cliente } from '../services/ClienteService'
@@ -30,7 +30,8 @@ import { useRascunhoPDV } from '../offline/useRascunhoPDV'
 import { offlineDb } from '../offline/database'
 import { filaAlterada } from '../offline/sync'
 import { ReciboLocal, type DadosReciboLocal } from '../offline/ReciboLocal'
-import { FilaLocal, useFilaLocal } from '../offline/FilaLocal'
+import { FilaLocal } from '../offline/FilaLocal'
+import { useFilaLocal } from '../offline/useFilaLocal'
 import {
   buscarUltimoPreco,
 } from '../services/VendaService'

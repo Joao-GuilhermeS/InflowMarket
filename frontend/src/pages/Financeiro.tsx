@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Search, Wallet, ArrowUpRight, RefreshCw } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { podeGerenciarAdministracao } from '../auth/permissions'
 import { carregarFinanceiro, baixarComprovante } from '../services/FinanceiroService'
 import type { Financeiro as DadosFinanceiros, VendaFinanceira } from '../features/financeiro/model'

@@ -1,27 +1,13 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
+import { AuthContext, type Usuario } from './auth-context'
 import { supabase } from '../lib/supabase'
 import { supabaseConfig } from '../lib/supabase-config'
-import { lerGrant, limparGrant, salvarGrant, type UsuarioOffline } from '../offline/session'
-
-type Usuario = UsuarioOffline
-
-interface AuthContextData {
-  session: Session | null
-  user: User | null
-  usuario: Usuario | null
-  carregando: boolean
-  acessoOffline: boolean
-  sair: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextData | undefined>(undefined)
+import { lerGrant, limparGrant, salvarGrant } from '../offline/session'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -176,12 +162,3 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext)
-
-  if (!context) {
-    throw new Error('useAuth deve ser usado dentro de um AuthProvider')
-  }
-
-  return context
-}
