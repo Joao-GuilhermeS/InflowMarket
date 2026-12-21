@@ -22,13 +22,11 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useCarrinho } from '../hooks/useCarrinho'
 import type { ItemCarrinho } from '../hooks/useCarrinho'
-import { listarClientes } from '../services/ClienteService'
 import type { Cliente } from '../services/ClienteService'
-import { listarProdutos } from '../services/ProdutoService'
 import type { Produto } from '../services/ProdutoService'
+import { carregarCatalogoPDV } from '../offline/catalogService'
 import {
   finalizarVenda,
-  listarVendedores,
   buscarUltimoPreco,
 } from '../services/VendaService'
 import type { Vendedor } from '../services/VendaService'
@@ -85,6 +83,7 @@ function PDV() {
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [vendedores, setVendedores] = useState<Vendedor[]>([])
+  const [catalogoLocalEm, setCatalogoLocalEm] = useState<string | null>(null)
   const [clienteId, setClienteId] = useState('')
   const [vendedorId, setVendedorId] = useState('')
   const [buscaCliente, setBuscaCliente] = useState('')
@@ -123,13 +122,10 @@ function PDV() {
 
     async function carregarDados(tenantId: string, usuarioId: string) {
       try {
-        const [clientesData, produtosData, vendedoresData] =
-          await Promise.all([
-            listarClientes(),
-            listarProdutos(),
-            listarVendedores(tenantId),
-          ])
+        const { catalogo, origem } = await carregarCatalogoPDV({ tenantId, userId: usuarioId })
         if (!ativo) return
+        const { clientes: clientesData, produtos: produtosData, vendedores: vendedoresData } = catalogo
+        setCatalogoLocalEm(origem === 'local' ? catalogo.updatedAt : null)
 
         const clientesAtivos = clientesData.filter(
           (cliente) => cliente.ativo && cliente.tenant_id === tenantId,
@@ -469,6 +465,13 @@ function PDV() {
         <div className="toast-message" role="status">
           <CheckCircle2 size={18} />
           {aviso}
+        </div>
+      )}
+
+      {catalogoLocalEm && (
+        <div className="alert alert--warning" role="status">
+          <AlertTriangle size={18} />
+          Catálogo local de {new Date(catalogoLocalEm).toLocaleString('pt-BR')}. A finalização ainda exige conexão.
         </div>
       )}
 
