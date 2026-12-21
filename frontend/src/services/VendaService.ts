@@ -1,6 +1,26 @@
 import { supabase } from '../lib/supabase'
 import type { ItemCarrinho } from '../hooks/useCarrinho'
 
+// Romaneio is created atomically when an order is finalized. Drafts have none.
+export async function buscarUltimoPreco(produtoId: string, tenantId: string, signal: AbortSignal): Promise<number | null> {
+  const { data, error } = await supabase.from('romaneio')
+    .select('venda!inner(tenant_id,status,item_venda!inner(id,produto_id,preco_unitario))')
+    .eq('venda.tenant_id', tenantId)
+    .eq('venda.item_venda.produto_id', produtoId)
+    .neq('venda.status', 'CANCELADA')
+    .order('data_geracao', { ascending: false })
+    .order('numero', { ascending: false })
+    .order('id', { ascending: false })
+    .order('id', { referencedTable: 'venda.item_venda', ascending: false })
+    .limit(1).abortSignal(signal)
+  if (error) throw new Error('Não foi possível consultar o último preço. Informe o valor manualmente.')
+  const rows = data as unknown as { venda: { item_venda: { preco_unitario: number | string }[] } }[]
+  const valor = rows[0]?.venda.item_venda[0]?.preco_unitario
+  if (valor === undefined) return null
+  const preco = Number(valor)
+  return Number.isFinite(preco) && preco >= 0 ? preco : null
+}
+
 export interface Vendedor {
   id: string
   nome: string
@@ -20,6 +40,7 @@ export interface VendaResumo {
 }
 
 export interface FinalizarVendaInput {
+  chave: string
   tenantId: string
   clienteId: string
   vendedorId: string
@@ -61,6 +82,7 @@ export interface RomaneioVenda {
   prazoDias: number | null
   dataVencimento: string | null
   valorTotal: number
+  valorPago: number
   saldo: number
   status: string
   itens: ItemRomaneio[]
@@ -89,7 +111,7 @@ export async function listarVendas(
   const { data: vendas, error } = await supabase
     .from('venda')
     .select(
-      'id, numero, data_venda, cliente_id, vendedor_id, valor_total, saldo, status, tipo_venda',
+      'id, numero, data_venda, cliente_id, vendedor_id, valor_total, saldo, status, tipo_venda, romaneio!inner(id)',
     )
     .eq('tenant_id', tenantId)
     .order('data_venda', { ascending: false })
@@ -148,58 +170,22 @@ export async function listarVendas(
 export async function finalizarVenda(
   input: FinalizarVendaInput,
 ): Promise<string> {
-  // The schema requires a positive number; finalization replaces this draft placeholder.
-  const { data: venda, error: erroVenda } = await supabase
-    .from('venda')
-    .insert({
-      tenant_id: input.tenantId,
-      cliente_id: input.clienteId,
-      vendedor_id: input.vendedorId,
-      numero: 1,
-      tipo_venda: input.tipoVenda,
-      forma_pagamento: input.formaPagamento,
-      prazo_dias: input.prazoDias,
-    })
-    .select('id')
-    .single()
-
-  if (erroVenda) {
-    throw new Error(`Não foi possível iniciar a venda: ${erroVenda.message}`)
-  }
-
-  const vendaId = venda.id
-  const itens = input.itens.map((item) => ({
-    venda_id: vendaId,
-    produto_id: item.produto.id,
-    quantidade: item.quantidade,
-    preco_unitario: item.preco_unitario,
-    valor_total: Number(
-      (item.quantidade * item.preco_unitario).toFixed(2),
-    ),
-  }))
-
-  const { error: erroItens } = await supabase
-    .from('item_venda')
-    .insert(itens)
-
-  if (erroItens) {
-    throw new Error(
-      `A venda ${vendaId} foi iniciada, mas seus itens não foram salvos: ${erroItens.message}`,
-    )
-  }
-
-  const { data: vendaFinalizada, error: erroFinalizacao } =
-    await supabase.rpc('finalizar_venda', {
-      p_venda_id: vendaId,
-    })
-
-  if (erroFinalizacao) {
-    throw new Error(
-      `Os itens foram salvos, mas a venda não foi finalizada. Venda ${vendaId}: ${erroFinalizacao.message}`,
-    )
-  }
-
-  return vendaFinalizada
+  const { data, error } = await supabase.rpc('registrar_venda', {
+    p_tenant_id: input.tenantId,
+    p_cliente_id: input.clienteId,
+    p_vendedor_id: input.vendedorId,
+    p_tipo: input.tipoVenda,
+    p_forma: input.formaPagamento,
+    p_prazo: input.prazoDias,
+    p_chave: input.chave,
+    p_itens: input.itens.map(item => ({
+      produto_id: item.produto.id,
+      quantidade: item.quantidade,
+      preco: item.preco_unitario,
+    })),
+  })
+  if (error) throw new Error(error.message || 'Não foi possível confirmar a venda. Tente novamente.')
+  return data as string
 }
 
 export async function buscarRomaneio(
@@ -208,7 +194,7 @@ export async function buscarRomaneio(
   const { data: venda, error: erroVenda } = await supabase
     .from('venda')
     .select(
-      'id, tenant_id, numero, data_venda, cliente_id, vendedor_id, tipo_venda, forma_pagamento, prazo_dias, data_vencimento, valor_total, saldo, status',
+      'id, tenant_id, numero, data_venda, cliente_id, vendedor_id, tipo_venda, forma_pagamento, prazo_dias, data_vencimento, valor_total, valor_pago, saldo, status',
     )
     .eq('id', vendaId)
     .single()
@@ -320,6 +306,7 @@ export async function buscarRomaneio(
     prazoDias: venda.prazo_dias,
     dataVencimento: venda.data_vencimento,
     valorTotal: Number(venda.valor_total),
+    valorPago: Number(venda.valor_pago),
     saldo: Number(venda.saldo),
     status: venda.status,
     itens: itensResult.data.map((item) => {
@@ -342,4 +329,9 @@ export async function buscarRomaneio(
       }
     }),
   }
+}
+
+export async function cancelarVenda(id: string, motivo: string): Promise<void> {
+  const { error } = await supabase.rpc('cancelar_venda', { p_venda_id: id, p_motivo: motivo })
+  if (error) throw new Error(error.message)
 }

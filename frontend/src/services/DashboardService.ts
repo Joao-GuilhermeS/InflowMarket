@@ -75,7 +75,7 @@ async function carregarVendasDoPeriodo(
   for (let inicioPagina = 0; ; inicioPagina += PAGE_SIZE) {
     let consulta = supabase
       .from('venda')
-      .select('id, numero, data_venda, cliente_id, valor_total')
+      .select('id, numero, data_venda, cliente_id, valor_total, romaneio!inner(id)')
       .gte('data_venda', inicio)
       .lt('data_venda', fim)
       .neq('status', 'CANCELADA')
@@ -115,7 +115,7 @@ async function carregarEntradasDoMes(
       .select('id, data, fornecedor_id, valor_total')
       .gte('data', inicio)
       .lt('data', fim)
-      .neq('status', 'CANCELADA')
+      .eq('status', 'FINALIZADA')
       .order('data', { ascending: true })
       .order('id', { ascending: true })
       .range(inicioPagina, inicioPagina + PAGE_SIZE - 1)
@@ -144,7 +144,7 @@ async function carregarVendasRecentes(
 ): Promise<SaleRow[]> {
   let consulta = supabase
     .from('venda')
-    .select('id, numero, data_venda, cliente_id, valor_total')
+    .select('id, numero, data_venda, cliente_id, valor_total, romaneio!inner(id)')
     .neq('status', 'CANCELADA')
     .order('data_venda', { ascending: false })
     .limit(6)
@@ -168,7 +168,7 @@ async function carregarEntradasRecentes(
   let consulta = supabase
     .from('entrada_mercadoria')
     .select('id, data, fornecedor_id, valor_total')
-    .neq('status', 'CANCELADA')
+    .eq('status', 'FINALIZADA')
     .order('data', { ascending: false })
     .limit(6)
 

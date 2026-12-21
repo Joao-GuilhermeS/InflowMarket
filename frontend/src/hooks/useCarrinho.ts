@@ -10,7 +10,7 @@ export interface ItemCarrinho {
 export function useCarrinho() {
   const [itens, setItens] = useState<ItemCarrinho[]>([])
 
-  const adicionarProduto = useCallback((produto: Produto) => {
+  const adicionarProduto = useCallback((produto: Produto, precoSugerido = 0) => {
     setItens((atuais) => {
       const existente = atuais.find((item) => item.produto.id === produto.id)
 
@@ -27,7 +27,7 @@ export function useCarrinho() {
         {
           produto,
           quantidade: 1,
-          preco_unitario: 0,
+          preco_unitario: Number.isFinite(precoSugerido) && precoSugerido >= 0 ? precoSugerido : 0,
         },
       ]
     })

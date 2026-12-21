@@ -14,6 +14,7 @@ import type {
 } from '../services/ProdutoService'
 import { ProdutoFormDialog } from '../components/produtos/produto-form-dialog'
 import { StockIndicator } from '../components/produtos/stock-indicator'
+import { PoliticaEstoque } from '../components/produtos/PoliticaEstoque'
 
 type StatusFiltro = 'todos' | 'ativos' | 'inativos'
 type EstoqueFiltro = 'todos' | 'zerados'
@@ -196,6 +197,8 @@ function Produtos() {
           Novo produto
         </button>}
       </header>
+
+      {podeEditar && usuario?.tenant_id && <PoliticaEstoque key={usuario.tenant_id} tenantId={usuario.tenant_id} />}
 
       {mensagemErro && (
         <div

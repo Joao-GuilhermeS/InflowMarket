@@ -29,6 +29,7 @@ import type { Produto } from '../services/ProdutoService'
 import {
   finalizarVenda,
   listarVendedores,
+  buscarUltimoPreco,
 } from '../services/VendaService'
 import type { Vendedor } from '../services/VendaService'
 
@@ -99,6 +100,8 @@ function PDV() {
   const [aviso, setAviso] = useState('')
   const [clienteAberto, setClienteAberto] = useState(false)
   const [produtoAberto, setProdutoAberto] = useState(false)
+  const [consultandoPreco, setConsultandoPreco] = useState(false)
+  const consultaPreco = useRef<AbortController | null>(null)
   const [vendaConcluida, setVendaConcluida] = useState<string | null>(null)
   const [alvoRapido, setAlvoRapido] = useState<{
     item: ItemCarrinho
@@ -106,9 +109,12 @@ function PDV() {
     texto: string
   } | null>(null)
   const finalizandoRef = useRef(false)
+  const tentativaVenda = useRef<string | null>(null)
   const buscaProdutoRef = useRef<HTMLInputElement>(null)
   const tenantId = usuario?.tenant_id
   const usuarioId = usuario?.id
+
+  useEffect(() => () => { consultaPreco.current?.abort() }, [tenantId])
 
   useEffect(() => {
     if (!tenantId || !usuarioId) return
@@ -134,7 +140,10 @@ function PDV() {
 
         setClientes(clientesAtivos)
         setProdutos(produtosAtivos)
-        setVendedores(vendedoresData)
+        const vendedoresPermitidos = usuario?.perfil === 'VENDEDOR'
+          ? vendedoresData.filter(vendedor => vendedor.id === usuarioId)
+          : vendedoresData
+        setVendedores(vendedoresPermitidos)
         setErro('')
 
         const balcao = clientesAtivos.find(clienteBalcao)
@@ -145,8 +154,8 @@ function PDV() {
         }
 
         const vendedorInicial =
-          vendedoresData.find((vendedor) => vendedor.id === usuarioId) ??
-          vendedoresData[0]
+          vendedoresPermitidos.find((vendedor) => vendedor.id === usuarioId) ??
+          vendedoresPermitidos[0]
         if (vendedorInicial) setVendedorId(vendedorInicial.id)
       } catch (error) {
         if (!ativo) return
@@ -164,7 +173,7 @@ function PDV() {
     return () => {
       ativo = false
     }
-  }, [recarregarDados, tenantId, usuarioId])
+  }, [recarregarDados, tenantId, usuarioId, usuario?.perfil])
 
   const clienteSelecionado = useMemo(
     () => clientes.find((cliente) => cliente.id === clienteId) ?? null,
@@ -218,12 +227,29 @@ function PDV() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   })
 
-  function handleAdicionarProduto(produto: Produto) {
-    adicionarProduto(produto)
-    setBuscaProduto('')
-    setProdutoAberto(false)
-    setAviso(`${produto.nome} adicionado ao carrinho`)
-    window.setTimeout(() => setAviso(''), 2400)
+  async function handleAdicionarProduto(produto: Produto) {
+    if (!tenantId || consultaPreco.current || finalizandoRef.current || vendaConcluida) return
+    if (itens.some(item => item.produto.id === produto.id)) {
+      adicionarProduto(produto)
+      setBuscaProduto(''); setProdutoAberto(false)
+      return
+    }
+    const controller = new AbortController()
+    consultaPreco.current = controller; setConsultandoPreco(true)
+    try {
+      const preco = await buscarUltimoPreco(produto.id, tenantId, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]))
+      if (controller.signal.aborted) return
+      adicionarProduto(produto, preco ?? 0)
+      setBuscaProduto(''); setProdutoAberto(false)
+      setAviso(preco === null ? `${produto.nome} sem preço anterior. Informe o preço da venda.` : `${produto.nome}: último preço sugerido ${formatarMoeda(preco)}. Você pode alterá-lo.`)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      adicionarProduto(produto)
+      setBuscaProduto(''); setProdutoAberto(false)
+      setAviso(error instanceof Error ? error.message : 'Informe o preço manualmente.')
+    } finally {
+      if (consultaPreco.current === controller) { consultaPreco.current = null; setConsultandoPreco(false) }
+    }
   }
 
   function handleBuscaProdutoKeyDown(
@@ -298,6 +324,7 @@ function PDV() {
   }
 
   async function handleFinalizar() {
+    if (consultaPreco.current) return
     if (finalizandoRef.current || vendaConcluida) return
 
     if (!tenantId) {
@@ -339,7 +366,9 @@ function PDV() {
       setErro('')
       finalizandoRef.current = true
       setFinalizando(true)
+      tentativaVenda.current ??= crypto.randomUUID()
       const vendaId = await finalizarVenda({
+        chave: tentativaVenda.current,
         tenantId,
         clienteId: clienteSelecionado.id,
         vendedorId,
@@ -362,6 +391,8 @@ function PDV() {
   }
 
   function handleNovaVenda() {
+    tentativaVenda.current = null
+    consultaPreco.current?.abort(); consultaPreco.current = null; setConsultandoPreco(false)
     limpar()
     setVendaConcluida(null)
     setErro('')
@@ -553,19 +584,19 @@ function PDV() {
               </div>
             </div>
 
-            <div className="product-search-wrap">
+            <div className="product-search-wrap" onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setProdutoAberto(false)
+            }}>
               <Search className="product-search-icon" size={20} />
               <input
                 autoComplete="off"
                 id="busca-produto"
-                onBlur={() =>
-                  window.setTimeout(() => setProdutoAberto(false), 150)
-                }
                 onChange={(event) => {
                   setBuscaProduto(event.currentTarget.value)
                   setProdutoAberto(true)
                 }}
                 onFocus={() => setProdutoAberto(true)}
+                onClick={() => setProdutoAberto(true)}
                 onKeyDown={handleBuscaProdutoKeyDown}
                 placeholder="Digite o nome do produto..."
                 ref={buscaProdutoRef}
@@ -578,6 +609,7 @@ function PDV() {
                     <button
                       key={produto.id}
                       className="product-result"
+                      disabled={consultandoPreco}
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => handleAdicionarProduto(produto)}
                     >
@@ -607,6 +639,7 @@ function PDV() {
                   ))}
                 </div>
               )}
+              {consultandoPreco && <p className="field-hint" role="status">Buscando o último preço do produto…</p>}
               {produtoAberto &&
                 buscaProduto.trim() &&
                 produtosFiltrados.length === 0 && (
@@ -632,6 +665,7 @@ function PDV() {
               {itens.length > 0 && (
                 <button
                   className="clear-cart-button"
+                  disabled={consultandoPreco || finalizando}
                   onClick={limpar}
                   type="button"
                 >
@@ -680,7 +714,7 @@ function PDV() {
                                   {estoqueInsuficiente && (
                                     <span
                                       className="stock-warning"
-                                      title={`Estoque disponível: ${estoque} ${item.produto.unidade}. A venda não será bloqueada.`}
+                                      title={`Estoque disponível: ${estoque} ${item.produto.unidade}. A política da loja será validada ao finalizar.`}
                                     >
                                       <AlertTriangle size={13} />
                                       Estoque insuficiente
@@ -959,6 +993,7 @@ function PDV() {
               className="finish-sale-button"
               disabled={
                 finalizando ||
+                consultandoPreco ||
                 Boolean(vendaConcluida) ||
                 itens.length === 0 ||
                 !clienteId ||
@@ -986,8 +1021,7 @@ function PDV() {
           <div className="checkout-note">
             <CheckCircle2 size={16} />
             <span>
-              O estoque pode ficar negativo; a venda não será bloqueada por
-              falta de saldo.
+              A disponibilidade será validada conforme a política de estoque da loja.
             </span>
           </div>
         </aside>

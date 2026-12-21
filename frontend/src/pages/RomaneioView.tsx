@@ -9,6 +9,7 @@ import { carregarOperacao } from '../services/RomaneioService'
 import { codigoRomaneio, resumoOperacao } from '../features/romaneio/model'
 import type { OperacaoRomaneio, TipoRegistro } from '../features/romaneio/model'
 import { OperationDialog } from '../features/romaneio/OperationDialog'
+import { CancelamentoDialog } from '../features/romaneio/CancelamentoDialog'
 import { RomaneioDocument } from '../features/romaneio/RomaneioDocument'
 import '../features/romaneio/romaneio.css'
 
@@ -27,6 +28,7 @@ function RomaneioScreen({ id }: { id?: string }) {
   const [aviso, setAviso] = useState('')
   const [versao, setVersao] = useState(0)
   const [modal, setModal] = useState<TipoRegistro | null>(null)
+  const [cancelando, setCancelando] = useState(false)
   const [qr, setQr] = useState('')
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todos')
@@ -66,6 +68,10 @@ function RomaneioScreen({ id }: { id?: string }) {
   const codigo = codigoRomaneio(venda)
   const podeEditar = !!usuario && !erroOperacao && venda.status !== 'CANCELADA'
   const podeDevolver = podeEditar && podeGerenciarAdministracao(usuario?.perfil ?? null)
+  const podeCancelar = podeDevolver && !atualizando && venda.tipoVenda === 'PRAZO' &&
+    venda.valorPago === 0 && venda.saldo === venda.valorTotal &&
+    !operacao.registros.some(r => r.tipo !== 'OBSERVACAO') &&
+    !Object.values(operacao.devolvidos).some(q => q > 0)
   const textoCompartilhado = `Romaneio ${codigo} • ${venda.tenantNome}\nCliente: ${venda.cliente}\nConsulte com acesso à loja: ${url}`
   const statusClasse = resumo.status === 'Concluído' || resumo.status === 'Devolvido' ? 'success' : resumo.status === 'Cancelado' ? 'danger' : 'warning'
   return <section className="romaneio-page">
@@ -73,7 +79,12 @@ function RomaneioScreen({ id }: { id?: string }) {
     {erroOperacao && <div className="rom-error rom-no-print" role="alert">{erroOperacao}<button onClick={recarregar}>Tentar novamente</button></div>}
     {aviso && <p className="rom-notice rom-no-print" role="status">{aviso}</p>}
     <div className="rom-operation-bar rom-no-print"><div><span className={`rom-badge rom-badge-${statusClasse}`}>{resumo.status}</span><small>{resumo.itens.filter(i => i.pendente === 0).length} de {resumo.itens.length} produtos com entrega completa</small></div><div className="rom-actions"><button disabled={!podeEditar || atualizando} onClick={() => setModal('SAIDA')}><Truck size={16} /> Registrar saída</button><button disabled={!podeEditar || atualizando || !resumo.itens.some(i => i.pendente > 0)} onClick={() => setModal('ENTREGA')}><PackageCheck size={16} /> Registrar entrega</button><button disabled={!podeDevolver || atualizando || !resumo.itens.some(i => i.disponivelDevolucao > 0)} onClick={() => setModal('DEVOLUCAO')}><RotateCcw size={16} /> Registrar devolução</button></div></div>
+    {podeCancelar && <div className="rom-actions rom-no-print">
+      <button type="button" onClick={() => setCancelando(true)}>Cancelar venda</button>
+    </div>}
     <RomaneioDocument venda={venda} operacao={operacao} resumo={resumo} codigo={codigo} qr={qr} busca={busca} setBusca={setBusca} filtro={filtro} setFiltro={setFiltro} podeEditar={podeEditar} atualizando={atualizando} statusClasse={statusClasse} onObservacao={() => setModal('OBSERVACAO')} />
+    {cancelando && <CancelamentoDialog id={id} onClose={() => setCancelando(false)}
+      onSaved={() => { setCancelando(false); setAviso('Venda cancelada.'); recarregar() }} />}
     {modal && <OperationDialog venda={venda} operacao={operacao} tipo={modal} onClose={() => setModal(null)} onSaved={() => { setModal(null); setAviso('Operação registrada. Quantidades e saldos atualizados.'); recarregar() }} />}
   </section>
 }
