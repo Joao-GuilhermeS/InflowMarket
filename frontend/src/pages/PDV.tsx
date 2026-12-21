@@ -90,6 +90,7 @@ function PDV() {
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [vendedores, setVendedores] = useState<Vendedor[]>([])
   const [catalogoLocalEm, setCatalogoLocalEm] = useState<string | null>(null)
+  const [cacheIndisponivel, setCacheIndisponivel] = useState(false)
   const [loja, setLoja] = useState<LojaLocal | null>(null)
   const [catalogoBaseEm, setCatalogoBaseEm] = useState('')
   const [catalogoScope, setCatalogoScope] = useState('')
@@ -178,10 +179,11 @@ function PDV() {
 
     async function carregarDados(tenantId: string, usuarioId: string) {
       try {
-        const { catalogo, origem } = await carregarCatalogoPDV({ tenantId, userId: usuarioId })
+        const { catalogo, origem, cacheGravado } = await carregarCatalogoPDV({ tenantId, userId: usuarioId })
         if (!ativo) return
         const { clientes: clientesData, produtos: produtosData, vendedores: vendedoresData } = catalogo
         setCatalogoLocalEm(origem === 'local' ? catalogo.updatedAt : null)
+        setCacheIndisponivel(!cacheGravado)
         setLoja(catalogo.loja)
         setCatalogoBaseEm(catalogo.updatedAt)
         setCatalogoScope(`${tenantId}:${usuarioId}`)
@@ -559,6 +561,9 @@ function PDV() {
           Catálogo local de {new Date(catalogoLocalEm).toLocaleString('pt-BR')}. As vendas serão sincronizadas quando houver conexão.
         </div>
       )}
+      {cacheIndisponivel && <div className="alert alert--warning" role="alert">
+        Não foi possível preparar o catálogo offline neste dispositivo.
+      </div>}
       {rascunho.erro && <div className="alert alert--error" role="alert">{rascunho.erro}</div>}
       {scope && <FilaLocal scope={scope} sales={vendasLocais} acessoOffline={acessoOffline || Boolean(catalogoLocalEm)} />}
 

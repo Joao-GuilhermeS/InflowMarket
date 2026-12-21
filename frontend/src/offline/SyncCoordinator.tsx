@@ -32,4 +32,3 @@ export function SyncCoordinator() {
   }, [tenantId, userId, authUserId, acessoOffline])
   return null
 }
-

@@ -89,7 +89,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
         offline = false; setAcessoOffline(false)
         if (!error && data?.ativo) {
-          salvarGrant(data)
+          try { salvarGrant(data) } catch (error) {
+            console.error('Não foi possível preparar o acesso offline.', error)
+          }
           setUsuario(data)
         } else {
           limparGrant(); setUsuario(null)
