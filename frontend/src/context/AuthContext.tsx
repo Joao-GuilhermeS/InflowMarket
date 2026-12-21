@@ -68,7 +68,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setSession(nova)
       setUser(nova?.user ?? null)
       if (!nova?.user) {
-        if (!saiu && lerGrant() && await servidorIndisponivel()) {
+        if (!saiu && lerGrant() && (!navigator.onLine || await servidorIndisponivel())) {
           if (ativo && requisicao === geracao && restaurarOffline()) return
         }
         if (!ativo || requisicao !== geracao) return
@@ -77,6 +77,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       const grant = lerGrant()
       if (grant && grant.usuario.auth_user_id !== nova.user.id) limparGrant()
+      if (!navigator.onLine && grant?.usuario.auth_user_id === nova.user.id && restaurarOffline()) return
       if (carregar) setCarregando(true)
       try {
         const { data, error, status } = await supabase.from('usuario')
@@ -124,18 +125,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       if (sessaoAtual) void aplicarSessao(sessaoAtual, false)
       else if (offline && navigator.onLine) {
-        void supabase.auth.getSession().then(({ data: { session } }) => {
-          if (ativo && session) void aplicarSessao(session, false)
+        void supabase.auth.getSession().then(async ({ data: { session } }) => {
+          if (!ativo) return
+          if (session) void aplicarSessao(session, false)
+          else if (!(await servidorIndisponivel()) && ativo) {
+            limparGrant(); offline = false; setAcessoOffline(false); setUsuario(null)
+          }
         })
       }
     }
     window.addEventListener('focus', atualizarPerfil)
     window.addEventListener('online', atualizarPerfil)
+    window.addEventListener('offline', atualizarPerfil)
     const interval = window.setInterval(atualizarPerfil, 60000)
     return () => {
       ativo = false; geracao++; subscription.unsubscribe()
       window.removeEventListener('focus', atualizarPerfil)
       window.removeEventListener('online', atualizarPerfil)
+      window.removeEventListener('offline', atualizarPerfil)
       window.clearInterval(interval)
       timers.forEach(timer => window.clearTimeout(timer))
     }

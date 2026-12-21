@@ -1,0 +1,14 @@
+.local-receipt-print { display: none; }
+.offline-queue { margin: 12px 0; padding: 10px 14px; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; }
+.offline-queue summary { cursor: pointer; font-weight: 600; }
+.offline-queue ul { display: grid; gap: 8px; }
+.offline-queue li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.offline-queue button { text-decoration: underline; }
+.payment-confirmation { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+@media print {
+  body * { visibility: hidden !important; }
+  .local-receipt-print, .local-receipt-print * { visibility: visible !important; }
+  .local-receipt-print { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; background: #fff; }
+  .local-receipt-print table { width: 100%; border-collapse: collapse; }
+  .local-receipt-print th, .local-receipt-print td { padding: 5px; border-bottom: 1px solid #888; text-align: left; }
+}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import {
   OfflineDatabase, enfileirarVenda, listarVendasLocais, reservarVenda, concluirReserva,
+  salvarRascunho, lerRascunho, tentarVendaNovamente,
 } from '../src/offline/database.ts'
 
 let db
@@ -69,4 +70,18 @@ test('retries respect scheduled time and conflicts remain available for review',
   await reservarVenda(scope, 'b', 200, 10, db)
   await concluirReserva('venda-1', 'b', { status: 'conflict', error: 'acesso' }, db)
   assert.equal((await listarVendasLocais(scope, db))[0].status, 'conflict')
+  assert.equal(await tentarVendaNovamente({ ...scope, userId: 'outro' }, 'venda-1', db), false)
+  assert.equal(await tentarVendaNovamente(scope, 'venda-1', db), true)
+  assert.equal((await reservarVenda(scope, 'c', 201, 10, db)).id, 'venda-1')
+})
+
+test('moving a draft to the queue removes the draft atomically', async () => {
+  await salvarRascunho({
+    ...scope, id: 'venda-1', itens: [], clienteId: 'c', vendedorId: 'v',
+    tipoVenda: 'PRAZO', formaPagamento: 'DINHEIRO', prazoDias: 7, updatedAt: 'agora',
+  }, db)
+  assert.equal((await lerRascunho(scope, db)).id, 'venda-1')
+  await enfileirarVenda(sale(), db)
+  assert.equal(await lerRascunho(scope, db), undefined)
+  assert.equal((await listarVendasLocais(scope, db))[0].status, 'pending')
 })

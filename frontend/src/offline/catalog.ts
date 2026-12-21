@@ -10,6 +10,7 @@ export interface LojaLocal {
   documento: string | null
   telefone: string | null
   endereco: string | null
+  politica_estoque?: 'PERMITIR' | 'BLOQUEAR'
 }
 
 export interface CatalogoPDV {

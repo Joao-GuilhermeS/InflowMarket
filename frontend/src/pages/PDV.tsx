@@ -25,8 +25,13 @@ import type { ItemCarrinho } from '../hooks/useCarrinho'
 import type { Cliente } from '../services/ClienteService'
 import type { Produto } from '../services/ProdutoService'
 import { carregarCatalogoPDV } from '../offline/catalogService'
+import type { LojaLocal } from '../offline/catalog'
+import { useRascunhoPDV } from '../offline/useRascunhoPDV'
+import { offlineDb } from '../offline/database'
+import { filaAlterada } from '../offline/sync'
+import { ReciboLocal, type DadosReciboLocal } from '../offline/ReciboLocal'
+import { FilaLocal, useFilaLocal } from '../offline/FilaLocal'
 import {
-  finalizarVenda,
   buscarUltimoPreco,
 } from '../services/VendaService'
 import type { Vendedor } from '../services/VendaService'
@@ -67,7 +72,7 @@ function dataVencimento(dias: number) {
 }
 
 function PDV() {
-  const { usuario } = useAuth()
+  const { usuario, acessoOffline } = useAuth()
   const navigate = useNavigate()
   const {
     itens,
@@ -78,12 +83,16 @@ function PDV() {
     definirPreco,
     removerProduto,
     limpar,
+    restaurar,
   } = useCarrinho()
 
   const [clientes, setClientes] = useState<Cliente[]>([])
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [vendedores, setVendedores] = useState<Vendedor[]>([])
   const [catalogoLocalEm, setCatalogoLocalEm] = useState<string | null>(null)
+  const [loja, setLoja] = useState<LojaLocal | null>(null)
+  const [catalogoBaseEm, setCatalogoBaseEm] = useState('')
+  const [catalogoScope, setCatalogoScope] = useState('')
   const [clienteId, setClienteId] = useState('')
   const [vendedorId, setVendedorId] = useState('')
   const [buscaCliente, setBuscaCliente] = useState('')
@@ -101,17 +110,64 @@ function PDV() {
   const [produtoAberto, setProdutoAberto] = useState(false)
   const [consultandoPreco, setConsultandoPreco] = useState(false)
   const consultaPreco = useRef<AbortController | null>(null)
-  const [vendaConcluida, setVendaConcluida] = useState<string | null>(null)
+  const [pagamentoConfirmado, setPagamentoConfirmado] = useState(false)
+  const [vendaConcluida, setVendaConcluida] = useState<{
+    id: string; data: string; recibo: DadosReciboLocal; serverId?: string; conflito?: string
+  } | null>(null)
   const [alvoRapido, setAlvoRapido] = useState<{
     item: ItemCarrinho
     campo: CampoRapido
     texto: string
   } | null>(null)
   const finalizandoRef = useRef(false)
-  const tentativaVenda = useRef<string | null>(null)
   const buscaProdutoRef = useRef<HTMLInputElement>(null)
   const tenantId = usuario?.tenant_id
   const usuarioId = usuario?.id
+  const scope = tenantId && usuarioId ? { tenantId, userId: usuarioId } : undefined
+  const vendasLocais = useFilaLocal(scope)
+  const produtosEstimados = useMemo(() => {
+    const saidas = new Map<string, number>()
+    for (const venda of vendasLocais) {
+      if (venda.status === 'synced' && venda.confirmedAt && venda.confirmedAt <= catalogoBaseEm) continue
+      for (const item of venda.payload.p_itens) {
+        saidas.set(item.produto_id, (saidas.get(item.produto_id) ?? 0) + item.quantidade)
+      }
+    }
+    return produtos.map(p => ({ ...p, quantidade_estoque: Number(p.quantidade_estoque) - (saidas.get(p.id) ?? 0) }))
+  }, [produtos, vendasLocais, catalogoBaseEm])
+  const rascunho = useRascunhoPDV(
+    tenantId && usuarioId && catalogoScope === `${tenantId}:${usuarioId}`
+      ? { tenantId, userId: usuarioId } : undefined,
+    { itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias },
+    draft => {
+      restaurar(draft.itens)
+      setClienteId(draft.clienteId)
+      setBuscaCliente(clientes.find(c => c.id === draft.clienteId)?.nome ?? '')
+      setVendedorId(draft.vendedorId)
+      setTipoVenda(draft.tipoVenda); setFormaPagamento(draft.formaPagamento); setPrazoDias(draft.prazoDias)
+    },
+  )
+
+  useEffect(() => { setPagamentoConfirmado(false) }, [total, formaPagamento, tipoVenda])
+
+  useEffect(() => {
+    if (!vendaConcluida?.id) return
+    const id = vendaConcluida.id
+    let active = true
+    const atualizar = () => {
+      void offlineDb.vendas.get(id).then(venda => {
+        if (!active || !venda) return
+        if (venda.status === 'synced' || venda.status === 'conflict') {
+          setVendaConcluida(atual => atual?.id === id ? {
+            ...atual, serverId: venda.serverId, conflito: venda.status === 'conflict' ? venda.lastError : undefined,
+          } : atual)
+        }
+      }).catch(error => console.error('Falha ao consultar venda local.', error))
+    }
+    atualizar()
+    window.addEventListener(filaAlterada, atualizar)
+    return () => { active = false; window.removeEventListener(filaAlterada, atualizar) }
+  }, [vendaConcluida?.id])
 
   useEffect(() => () => { consultaPreco.current?.abort() }, [tenantId])
 
@@ -126,6 +182,9 @@ function PDV() {
         if (!ativo) return
         const { clientes: clientesData, produtos: produtosData, vendedores: vendedoresData } = catalogo
         setCatalogoLocalEm(origem === 'local' ? catalogo.updatedAt : null)
+        setLoja(catalogo.loja)
+        setCatalogoBaseEm(catalogo.updatedAt)
+        setCatalogoScope(`${tenantId}:${usuarioId}`)
 
         const clientesAtivos = clientesData.filter(
           (cliente) => cliente.ativo && cliente.tenant_id === tenantId,
@@ -193,10 +252,10 @@ function PDV() {
     const consulta = normalizarTexto(buscaProduto.trim())
     if (!consulta) return []
 
-    return produtos
+    return produtosEstimados
       .filter((produto) => normalizarTexto(produto.nome).includes(consulta))
       .slice(0, 8)
-  }, [buscaProduto, produtos])
+  }, [buscaProduto, produtosEstimados])
 
   useEffect(() => {
     function handleKeyDown(event: globalThis.KeyboardEvent) {
@@ -230,6 +289,12 @@ function PDV() {
       setBuscaProduto(''); setProdutoAberto(false)
       return
     }
+    if (acessoOffline || catalogoLocalEm || !navigator.onLine) {
+      adicionarProduto(produto)
+      setBuscaProduto(''); setProdutoAberto(false)
+      setAviso('Sem consulta de preço. Informe o preço da venda.')
+      return
+    }
     const controller = new AbortController()
     consultaPreco.current = controller; setConsultandoPreco(true)
     try {
@@ -255,7 +320,7 @@ function PDV() {
     event.preventDefault()
 
     const consulta = normalizarTexto(buscaProduto.trim())
-    const exato = produtos.find(
+    const exato = produtosEstimados.find(
       (produto) => normalizarTexto(produto.nome) === consulta,
     )
     const produto = exato ?? produtosFiltrados[0]
@@ -327,6 +392,18 @@ function PDV() {
       setErro('Seu usuário não está vinculado a uma loja.')
       return
     }
+    if (!rascunho.pronto) {
+      setErro('O armazenamento local ainda não está pronto.')
+      return
+    }
+    if ((acessoOffline || catalogoLocalEm || !navigator.onLine) && loja?.politica_estoque !== 'PERMITIR') {
+      setErro('A política de estoque desta loja exige validação online.')
+      return
+    }
+    if (tipoVenda === 'AVISTA' && formaPagamento !== 'DINHEIRO' && !pagamentoConfirmado) {
+      setErro('Confirme o recebimento externo antes de registrar o pagamento.')
+      return
+    }
 
     if (!clienteSelecionado) {
       setErro('Selecione um cliente para a venda.')
@@ -362,18 +439,25 @@ function PDV() {
       setErro('')
       finalizandoRef.current = true
       setFinalizando(true)
-      tentativaVenda.current ??= crypto.randomUUID()
-      const vendaId = await finalizarVenda({
-        chave: tentativaVenda.current,
-        tenantId,
-        clienteId: clienteSelecionado.id,
-        vendedorId,
-        tipoVenda,
-        formaPagamento: tipoVenda === 'AVISTA' ? formaPagamento : null,
-        prazoDias: tipoVenda === 'PRAZO' ? prazoDias : null,
-        itens,
-      })
-      setVendaConcluida(vendaId)
+      const recibo: DadosReciboLocal = {
+        loja: loja?.nome ?? 'Loja', cliente: clienteSelecionado.nome,
+        vendedor: vendedores.find(v => v.id === vendedorId)?.nome ?? '',
+        tipo: tipoVenda, pagamento: formaPagamento,
+        prazo: tipoVenda === 'PRAZO' ? prazoDias : null, total,
+        itens: itens.map(i => ({
+          nome: i.produto.nome, unidade: i.produto.unidade,
+          quantidade: i.quantidade, preco: i.preco_unitario,
+        })),
+      }
+      const venda = await rascunho.enfileirar({
+        p_chave: '', p_tenant_id: tenantId, p_cliente_id: clienteSelecionado.id,
+        p_vendedor_id: vendedorId, p_tipo: tipoVenda,
+        p_forma: tipoVenda === 'AVISTA' ? formaPagamento : null,
+        p_prazo: tipoVenda === 'PRAZO' ? prazoDias : null,
+        p_itens: itens.map(i => ({ produto_id: i.produto.id, quantidade: i.quantidade, preco: i.preco_unitario })),
+      }, recibo)
+      setVendaConcluida({ id: venda.id, data: venda.occurredAt, recibo })
+      window.dispatchEvent(new Event(filaAlterada))
     } catch (error) {
       setErro(
         error instanceof Error
@@ -387,12 +471,13 @@ function PDV() {
   }
 
   function handleNovaVenda() {
-    tentativaVenda.current = null
+    rascunho.novaVenda()
     consultaPreco.current?.abort(); consultaPreco.current = null; setConsultandoPreco(false)
     limpar()
     setVendaConcluida(null)
     setErro('')
     setFormaPagamento('DINHEIRO')
+    setPagamentoConfirmado(false)
     setTipoVenda('AVISTA')
     setPrazoDias(7)
     const balcao = clientes.find(clienteBalcao)
@@ -420,7 +505,7 @@ function PDV() {
     )
   }
 
-  if (carregando) {
+  if (carregando || (catalogoScope === `${tenantId}:${usuarioId}` && !rascunho.pronto && !rascunho.erro)) {
     return (
       <div className="pdv-loading">
         <span className="loading-spinner" aria-hidden="true" />
@@ -471,9 +556,11 @@ function PDV() {
       {catalogoLocalEm && (
         <div className="alert alert--warning" role="status">
           <AlertTriangle size={18} />
-          Catálogo local de {new Date(catalogoLocalEm).toLocaleString('pt-BR')}. A finalização ainda exige conexão.
+          Catálogo local de {new Date(catalogoLocalEm).toLocaleString('pt-BR')}. As vendas serão sincronizadas quando houver conexão.
         </div>
       )}
+      {rascunho.erro && <div className="alert alert--error" role="alert">{rascunho.erro}</div>}
+      {scope && <FilaLocal scope={scope} sales={vendasLocais} acessoOffline={acessoOffline || Boolean(catalogoLocalEm)} />}
 
       {clientes.length === 0 && !erro && (
         <div className="alert alert--warning" role="status">
@@ -956,6 +1043,13 @@ function PDV() {
                     </button>
                   ))}
                 </div>
+                {formaPagamento !== 'DINHEIRO' && (
+                  <label className="payment-confirmation">
+                    <input type="checkbox" checked={pagamentoConfirmado}
+                      onChange={event => setPagamentoConfirmado(event.currentTarget.checked)} />
+                    Confirmei o recebimento no terminal ou banco
+                  </label>
+                )}
               </div>
             ) : (
               <div className="field-group payment-group">
@@ -996,6 +1090,7 @@ function PDV() {
               className="finish-sale-button"
               disabled={
                 finalizando ||
+                  !rascunho.pronto ||
                 consultandoPreco ||
                 Boolean(vendaConcluida) ||
                 itens.length === 0 ||
@@ -1056,11 +1151,14 @@ function PDV() {
             <span className="success-icon">
               <CheckCircle2 size={30} />
             </span>
-            <div className="eyebrow">VENDA CONCLUÍDA</div>
-            <h2 id="sale-success-title">Tudo certo por aqui!</h2>
+            <div className="eyebrow">VENDA REGISTRADA</div>
+            <h2 id="sale-success-title">{vendaConcluida.serverId ? 'Venda sincronizada' : 'Venda salva no dispositivo'}</h2>
             <p>
-              A venda foi finalizada com sucesso. Deseja imprimir o romaneio ou
-              iniciar outra venda?
+              {vendaConcluida.conflito
+                ? `A venda precisa de revisão na fila. ${vendaConcluida.conflito}`
+                : vendaConcluida.serverId
+                  ? 'O servidor confirmou a venda.'
+                  : 'A venda aguarda confirmação do servidor. Você pode iniciar outra venda.'}
             </p>
             <div className="success-modal-actions">
               <button
@@ -1072,18 +1170,18 @@ function PDV() {
               </button>
               <button
                 className="primary-button"
-                onClick={() =>
-                  navigate(`/vendas/${vendaConcluida}/romaneio`)
-                }
+                onClick={() => vendaConcluida.serverId
+                  ? navigate(`/vendas/${vendaConcluida.serverId}/romaneio`) : window.print()}
                 type="button"
               >
                 <Printer size={17} />
-                Ver romaneio
+                {vendaConcluida.serverId ? 'Ver romaneio' : 'Imprimir provisório'}
               </button>
             </div>
           </div>
         </div>
       )}
+      {vendaConcluida && <ReciboLocal id={vendaConcluida.id} data={vendaConcluida.data} recibo={vendaConcluida.recibo} />}
     </section>
   )
 }

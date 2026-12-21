@@ -86,6 +86,7 @@ export function useCarrinho() {
 
   return {
     itens,
+    restaurar: setItens,
     total,
     quantidadeTotal,
     adicionarProduto,

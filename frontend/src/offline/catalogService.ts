@@ -42,7 +42,7 @@ async function baixarCatalogo(scope: OfflineScope): Promise<CatalogoPDV> {
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
     paginar<Vendedor>((inicio, fim, signal) => supabase.from('usuario').select('id,nome')
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
-    supabase.from('tenant').select('id,nome,logo,documento,telefone,endereco')
+    supabase.from('tenant').select('id,nome,logo,documento,telefone,endereco,politica_estoque')
       .eq('id', scope.tenantId).abortSignal(AbortSignal.timeout(15000)).single(),
   ])
   const loja = validarResposta(lojaResult) as LojaLocal
@@ -54,12 +54,20 @@ export async function carregarCatalogoPDV(scope: OfflineScope): Promise<{
   origem: 'servidor' | 'local'
   cacheGravado: boolean
 }> {
+  if (!navigator.onLine) {
+    const catalogo = await lerCatalogo(scope)
+    if (!catalogo) throw new Error('Sem conexão e sem catálogo local completo para este usuário e loja.')
+    return { catalogo, origem: 'local', cacheGravado: true }
+  }
   try {
     const catalogo = await baixarCatalogo(scope)
     let cacheGravado = false
     try {
       await salvarCatalogo(scope, catalogo)
       cacheGravado = true
+      if (navigator.storage?.persist) {
+        void navigator.storage.persist().catch(() => false)
+      }
     } catch (error) {
       console.error('Não foi possível gravar o catálogo local.', error)
     }

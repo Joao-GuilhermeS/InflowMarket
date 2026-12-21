@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import type { ItemCarrinho } from '../hooks/useCarrinho'
 
 export interface OfflineScope {
   tenantId: string
@@ -42,9 +43,21 @@ export interface CatalogSnapshot extends OfflineScope {
   records: unknown[]
 }
 
+export interface RascunhoPDV extends OfflineScope {
+  id: string
+  itens: ItemCarrinho[]
+  clienteId: string
+  vendedorId: string
+  tipoVenda: 'AVISTA' | 'PRAZO'
+  formaPagamento: 'DINHEIRO' | 'CARTAO' | 'PIX'
+  prazoDias: number
+  updatedAt: string
+}
+
 export class OfflineDatabase extends Dexie {
   vendas!: Table<VendaLocal, string>
   catalogs!: Table<CatalogSnapshot, [string, string, string]>
+  drafts!: Table<RascunhoPDV, [string, string]>
 
   constructor(name = 'inflowmarket-offline') {
     super(name)
@@ -52,6 +65,7 @@ export class OfflineDatabase extends Dexie {
       vendas: 'id, [tenantId+userId], [tenantId+userId+status]',
       catalogs: '[tenantId+userId+kind], [tenantId+userId]',
     })
+    this.version(2).stores({ drafts: '[tenantId+userId]' })
   }
 }
 
@@ -66,7 +80,7 @@ export async function enfileirarVenda(input: NovaVendaLocal, db = offlineDb): Pr
     throw new Error('Identificação da venda local inválida.')
   }
   const snapshot = structuredClone(input)
-  return db.transaction('rw', db.vendas, async () => {
+  return db.transaction('rw', db.vendas, db.drafts, async () => {
     const existing = await db.vendas.get(snapshot.id)
     if (existing) {
       if (existing.tenantId !== snapshot.tenantId || existing.userId !== snapshot.userId ||
@@ -75,11 +89,31 @@ export async function enfileirarVenda(input: NovaVendaLocal, db = offlineDb): Pr
           JSON.stringify(existing.receipt) !== JSON.stringify(snapshot.receipt)) {
         throw new Error('A chave já pertence a outra operação.')
       }
+      await db.drafts.delete([snapshot.tenantId, snapshot.userId])
       return existing
     }
     const sale: VendaLocal = { ...snapshot, status: 'pending', attempts: 0, nextAttemptAt: 0 }
     await db.vendas.add(sale)
+    await db.drafts.delete([snapshot.tenantId, snapshot.userId])
     return sale
+  })
+}
+
+export function lerRascunho(scope: OfflineScope, db = offlineDb) {
+  return db.drafts.get([scope.tenantId, scope.userId])
+}
+
+export function salvarRascunho(draft: RascunhoPDV, db = offlineDb) {
+  return db.drafts.put(structuredClone(draft))
+}
+
+export async function tentarVendaNovamente(scope: OfflineScope, id: string, db = offlineDb): Promise<boolean> {
+  return db.transaction('rw', db.vendas, async () => {
+    const sale = await db.vendas.get(id)
+    if (!sale || sale.tenantId !== scope.tenantId || sale.userId !== scope.userId ||
+        !['pending', 'conflict'].includes(sale.status)) return false
+    await db.vendas.put({ ...sale, status: 'pending', nextAttemptAt: 0, lastError: undefined })
+    return true
   })
 }
 
