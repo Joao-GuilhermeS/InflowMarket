@@ -3,7 +3,7 @@ import type { RomaneioVenda } from '../../services/VendaService'
 import { generatePixPayload } from '../../utils/pix'
 const dinheiro = (n: number) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n)
 const qtd = (n: number) => n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:3})
-export function RomaneioDocument({venda}: {venda: RomaneioVenda; codigo: string; qr: string}) {
+export function RomaneioDocument({venda}: {venda: RomaneioVenda}) {
   let pix = ''
   try { if (venda.pixKey && venda.pixName && venda.pixCity) pix=generatePixPayload({pixKey:venda.pixKey,receiverName:venda.pixName,city:venda.pixCity,amount:venda.valorTotal,txid:'PED'+String(venda.numeroVenda).padStart(6,'0')}) } catch { /* Dados incompletos */ }
   const quantidade = venda.itens.reduce((s,i)=>s+i.quantidade,0)
