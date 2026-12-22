@@ -52,6 +52,7 @@ export interface FinalizarVendaInput {
 
 export interface ItemRomaneio {
   id: string
+  produtoCodigo?: string
   produtoId: string
   produto: string
   unidade: string
@@ -64,6 +65,13 @@ export interface RomaneioVenda {
   id: string
   tenantId: string
   tenantNome: string
+  pixKey?: string | null
+  pixName?: string | null
+  pixCity?: string | null
+  tenantEmail?: string | null
+  clienteCidade?: string | null
+  clienteBairro?: string | null
+  clienteCep?: string | null
   tenantLogo: string | null
   tenantDocumento: string | null
   tenantTelefone: string | null
@@ -213,7 +221,7 @@ export async function buscarRomaneio(
     await Promise.all([
       supabase
         .from('tenant')
-        .select('nome, logo, documento, telefone, endereco')
+        .select('nome, logo, logo_url, documento, telefone, endereco, email, pix_key, pix_receiver_name, pix_city')
         .eq('id', venda.tenant_id)
         .single(),
       supabase
@@ -288,7 +296,8 @@ export async function buscarRomaneio(
     id: venda.id,
     tenantId: venda.tenant_id,
     tenantNome: tenantResult.data.nome,
-    tenantLogo: tenantResult.data.logo,
+    tenantLogo: tenantResult.data.logo_url || tenantResult.data.logo,
+    tenantEmail: tenantResult.data.email, pixKey: tenantResult.data.pix_key, pixName: tenantResult.data.pix_receiver_name, pixCity: tenantResult.data.pix_city,
     tenantDocumento: tenantResult.data.documento,
     tenantTelefone: tenantResult.data.telefone,
     tenantEndereco: tenantResult.data.endereco,

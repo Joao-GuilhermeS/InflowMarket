@@ -77,3 +77,26 @@
   .rom-items-table tr,.rom-document-total,.rom-document-footer { break-inside:avoid }
   .rom-items-table th,.rom-items-table td { padding:4px; font-size:8pt }
 }
+
+.rom-document { width:210mm; max-width:100%; align-self:center; padding:8mm; border-radius:4px; background:white; color:#0f172a; font-size:11px; }
+.rom-print-header,.rom-print-footer { display:grid; grid-template-columns:1fr 2fr 1fr; gap:10px; align-items:center; }
+.rom-print-header { border-bottom:2px solid #0284c7; padding-bottom:8px; }
+.rom-brand img { max-width:45mm; max-height:22mm; object-fit:contain; }
+.rom-print-order strong { display:block; font-size:14px; font-weight:700; }
+.rom-client { padding:8px; margin:8px 0; background:#f8fafc; }
+.rom-document h3,.rom-pix>strong { color:#0369a1; font-weight:700; margin-bottom:4px; }
+.rom-items-table th,.rom-items-table td { padding:5px; }
+.rom-items-table .rom-center { text-align:center; }
+.rom-items-table tfoot { background:#f1f5f9; font-weight:700; }
+.rom-print-footer { grid-template-columns:2fr 1fr 1fr; margin-top:10px; }
+.rom-notes,.rom-net { border:1px solid #cbd5e1; padding:8px; }
+.rom-net { background:#f0f9ff; display:grid; gap:5px; }
+.rom-pix { display:grid; justify-items:center; text-align:center; }
+@media print {
+ @page { size:A5 landscape; margin:8mm; }
+ body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+ .rom-document { width:100%; max-width:none; padding:0; border:0; font-size:8pt; }
+ .rom-print-header,.rom-print-footer,.rom-client { break-inside:avoid; }
+ .rom-items-table tr { break-inside:avoid; }
+ .rom-items-table thead { display:table-header-group; }
+}

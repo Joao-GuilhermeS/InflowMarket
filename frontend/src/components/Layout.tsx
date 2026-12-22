@@ -9,6 +9,7 @@ function Layout() {
   const { usuario, sair, acessoOffline } = useAuth()
   const [tenantInfo, setTenantInfo] = useState<{
     tenantId: string
+    logo?: string | null
     name: string
     error: boolean
   } | null>(null)
@@ -20,13 +21,13 @@ function Layout() {
       if (!usuario?.tenant_id) return
       if (acessoOffline) {
         const catalogo = await lerCatalogo({ tenantId: usuario.tenant_id, userId: usuario.id })
-        if (active) setTenantInfo({ tenantId: usuario.tenant_id, name: catalogo?.loja.nome ?? '', error: !catalogo })
+        if (active) setTenantInfo({ tenantId: usuario.tenant_id, logo: catalogo?.loja.logo_url || catalogo?.loja.logo, name: catalogo?.loja.nome ?? '', error: !catalogo })
         return
       }
 
       const { data, error } = await supabase
         .from('tenant')
-        .select('nome')
+        .select('nome,logo_url,logo')
         .eq('id', usuario.tenant_id)
         .single()
 
@@ -44,7 +45,7 @@ function Layout() {
 
       setTenantInfo({
         tenantId: usuario.tenant_id,
-        name: data.nome,
+        name: data.nome, logo: data.logo_url || data.logo,
         error: false,
       })
     }
@@ -80,6 +81,7 @@ function Layout() {
       initials={initials || 'IM'}
       onSignOut={() => void sair()}
       tenantError={tenantError}
+      tenantLogo={tenantInfo?.tenantId === usuario?.tenant_id ? tenantInfo?.logo : null}
       tenantName={tenantName || 'InflowMarket'}
       userName={usuario?.nome ?? 'Usuário'}
       userProfile={usuario?.perfil ?? 'USUÁRIO'}

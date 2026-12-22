@@ -6,6 +6,10 @@ import type { Vendedor } from '../services/VendaService'
 export interface LojaLocal {
   id: string
   nome: string
+  logo_url?: string | null
+  pix_key?: string | null
+  pix_receiver_name?: string | null
+  pix_city?: string | null
   logo: string | null
   documento: string | null
   telefone: string | null

@@ -24,6 +24,7 @@ interface AppShellProps {
   userProfile: string
   sidebarUserProfile: string
   initials: string
+  tenantLogo?: string | null
   tenantName: string
   tenantError: boolean
   hasTenant: boolean
@@ -36,6 +37,7 @@ export function AppShell({
   userProfile,
   sidebarUserProfile,
   initials,
+  tenantLogo,
   tenantName,
   tenantError,
   hasTenant,
@@ -87,6 +89,7 @@ export function AppShell({
           onSignOut={onSignOut}
           onToggleMobile={() => setMobileOpen((value) => !value)}
           tenantError={tenantError}
+          tenantLogo={tenantLogo}
           tenantName={tenantName}
           userName={userName}
           userProfile={userProfile}

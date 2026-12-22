@@ -1,3 +1,4 @@
+import { LojaSettings } from '../features/usuarios/LojaSettings'
 import { useEffect, useState } from 'react'
 import { Plus, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
@@ -42,6 +43,7 @@ function Equipe({ tenantId, proprioId }: { tenantId: string | null; proprioId: s
   const status = (u: UsuarioEquipe) => <span className={`team-status ${u.ativo ? 'team-status-active' : ''}`}>{u.ativo ? 'Ativo' : 'Inativo'}</span>
   return <div className="financeiro team-page">
     <header className="fin-heading"><div><span className="fin-eyebrow"><Users size={16} />SISTEMA / EQUIPE</span><h1>Gestão de Usuários e Acessos</h1><p>Gerencie a equipe autorizada e defina os níveis de acesso desta loja.</p></div><div className="fin-actions"><button disabled={loading} onClick={() => { setLoading(true); setVersao(v => v + 1) }}><RefreshCw size={16} />Atualizar</button><button className="fin-primary" onClick={() => setDialog({ acao: 'criar' })}><Plus size={17} />Novo usuário</button></div></header>
+    <LojaSettings tenantId={tenantId}/>
     <ResumoCards cards={[{ titulo: 'Total de usuários', valor: equipe.length, quantidade: true, detalhe: 'Contas vinculadas à loja' }, { titulo: 'Gerentes', valor: equipe.filter(u => u.perfil === 'GERENTE').length, quantidade: true, detalhe: 'Administração da loja' }, { titulo: 'Vendedores', valor: equipe.filter(u => u.perfil === 'VENDEDOR').length, quantidade: true, detalhe: 'Operação de vendas' }]} />
     {toast && <div className="team-toast" role="status">{toast}<button aria-label="Fechar notificação" onClick={() => setToast('')}>×</button></div>}
     {erro && <p className="fin-error" role="alert">{erro}</p>}

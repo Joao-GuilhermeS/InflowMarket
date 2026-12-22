@@ -42,7 +42,7 @@ async function baixarCatalogo(scope: OfflineScope): Promise<CatalogoPDV> {
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
     paginar<Vendedor>((inicio, fim, signal) => supabase.from('usuario').select('id,nome')
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
-    supabase.from('tenant').select('id,nome,logo,documento,telefone,endereco,politica_estoque')
+    supabase.from('tenant').select('id,nome,logo,logo_url,pix_key,pix_receiver_name,pix_city,documento,telefone,endereco,politica_estoque')
       .eq('id', scope.tenantId).abortSignal(AbortSignal.timeout(15000)).single(),
   ])
   const loja = validarResposta(lojaResult) as LojaLocal

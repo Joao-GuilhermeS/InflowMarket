@@ -3,6 +3,7 @@ import { LogOut, Menu, Store, X } from 'lucide-react'
 interface AppHeaderProps {
   hasTenant: boolean
   tenantError: boolean
+  tenantLogo?: string | null
   tenantName: string
   userName: string
   userProfile: string
@@ -15,6 +16,7 @@ interface AppHeaderProps {
 export function AppHeader({
   hasTenant,
   tenantError,
+  tenantLogo,
   tenantName,
   userName,
   userProfile,
@@ -35,7 +37,7 @@ export function AppHeader({
           {mobileOpen ? <X size={21} /> : <Menu size={21} />}
         </button>
         <div aria-hidden="true" className="tenant-icon">
-          <Store size={16} />
+          {tenantLogo ? <img src={tenantLogo} alt="" className="h-8 w-10 object-contain" /> : <Store size={16} />}
         </div>
         <div className="tenant-heading">
           <strong>{tenantName}</strong>
