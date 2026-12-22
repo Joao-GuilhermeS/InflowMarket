@@ -1,6 +1,6 @@
 import { dataValida, diaDaVenda, diaSeguinte } from '../relatorio-diario/model.ts'
 
-export type Periodo = 'hoje' | 'semana' | 'mes' | 'ano' | 'personalizado'
+export type Periodo = 'hoje' | '7d' | '30d' | 'semana' | 'mes' | 'ano' | 'personalizado'
 export interface Intervalo { periodo: Periodo; inicio: string; fim: string }
 export interface DashboardExecutivo {
   faturamento: number; faturamentoAnterior: number; quantidadeVendas: number; quantidadeVendasAnterior: number
@@ -20,7 +20,7 @@ export function somarDias(dia: string, n: number) {
 }
 export function intervaloPadrao(periodo: Exclude<Periodo, 'personalizado'>, hoje = diaDaVenda()): Intervalo {
   const semana = (new Date(hoje + 'T12:00:00Z').getUTCDay() + 6) % 7
-  const inicio = periodo === 'hoje' ? hoje : periodo === 'semana' ? somarDias(hoje, -semana) : periodo === 'mes' ? hoje.slice(0,7)+'-01' : hoje.slice(0,4)+'-01-01'
+  const inicio = periodo === 'hoje' ? hoje : periodo === '7d' ? somarDias(hoje,-6) : periodo === '30d' ? somarDias(hoje,-29) : periodo === 'semana' ? somarDias(hoje, -semana) : periodo === 'mes' ? hoje.slice(0,7)+'-01' : hoje.slice(0,4)+'-01-01'
   return { periodo, inicio, fim: hoje }
 }
 export function intervaloValido(i: Intervalo) {

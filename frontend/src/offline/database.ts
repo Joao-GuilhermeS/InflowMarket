@@ -54,7 +54,14 @@ export interface RascunhoPDV extends OfflineScope {
   updatedAt: string
 }
 
+export interface DashboardSnapshot {
+  scope: string
+  updatedAt: string
+  dados: import('../features/dashboard/calculations').DashboardExecutivo
+}
+
 export class OfflineDatabase extends Dexie {
+  dashboards!: Table<DashboardSnapshot, string>
   vendas!: Table<VendaLocal, string>
   catalogs!: Table<CatalogSnapshot, [string, string, string]>
   drafts!: Table<RascunhoPDV, [string, string]>
@@ -66,6 +73,7 @@ export class OfflineDatabase extends Dexie {
       catalogs: '[tenantId+userId+kind], [tenantId+userId]',
     })
     this.version(2).stores({ drafts: '[tenantId+userId]' })
+    this.version(3).stores({ dashboards: 'scope' })
   }
 }
 

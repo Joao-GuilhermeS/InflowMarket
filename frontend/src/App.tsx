@@ -36,6 +36,7 @@ function App() {
       <Routes>
         <Route element={<RotaAutorizada />}>
           <Route path="/pdv" element={<PDV />} />
+          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="*" element={<Navigate to="/pdv" replace />} />
         </Route>
       </Routes>
