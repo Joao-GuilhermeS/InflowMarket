@@ -60,10 +60,7 @@ function normalizarTexto(valor: string) {
 }
 
 function clienteBalcao(cliente: Cliente) {
-  return (
-    cliente.tipo === 'BALCAO' ||
-    normalizarTexto(cliente.nome.trim()) === 'balcao'
-  )
+  return cliente.is_balcao === true
 }
 
 function dataVencimento(dias: number) {
@@ -215,7 +212,7 @@ function PDV() {
         setErro('')
 
         const balcao = clientesAtivos.find(clienteBalcao)
-        const clienteInicial = balcao ?? clientesAtivos[0]
+        const clienteInicial = balcao
         if (clienteInicial) {
           setClienteId(clienteInicial.id)
           setBuscaCliente(clienteInicial.nome)
@@ -494,7 +491,7 @@ function PDV() {
     setTipoVenda('AVISTA')
     setPrazoDias(7)
     const balcao = clientes.find(clienteBalcao)
-    const inicial = balcao ?? clientes[0]
+    const inicial = balcao
     setClienteId(inicial?.id ?? '')
     setBuscaCliente(inicial?.nome ?? '')
     setAlvoRapido(null)
@@ -581,7 +578,7 @@ function PDV() {
       {clientes.length === 0 && !erro && (
         <div className="alert alert--warning" role="status">
           <AlertTriangle size={18} />
-          Cadastre um cliente, incluindo o cliente Balcão, antes de vender.
+          A conta de balcão ainda não está disponível. Atualize o catálogo da loja.
         </div>
       )}
 

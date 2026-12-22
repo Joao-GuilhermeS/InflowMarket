@@ -43,7 +43,7 @@ async page => {
     if (table === 'usuario') return fulfill(route, url.searchParams.has('auth_user_id') ? profile : [{ id: operador, nome: 'Ana' }])
     if (table === 'tenant') return fulfill(route, loja)
     if (table === 'cliente') return fulfill(route, [{ id: cliente, tenant_id: tenant, nome: 'Balcão',
-      tipo: 'BALCAO', ativo: true }])
+      is_balcao: true, ativo: true }])
     if (table === 'produto') return fulfill(route, [{ id: produto, tenant_id: tenant, nome: 'Tomate',
       unidade: 'KG', quantidade_estoque: 2, ativo: true }])
     if (table === 'romaneio') return fulfill(route, [])

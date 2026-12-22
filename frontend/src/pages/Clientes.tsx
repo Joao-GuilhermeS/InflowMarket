@@ -14,19 +14,7 @@ import type {
 } from '../services/ClienteService'
 import { ClienteFormDialog } from '../components/clientes/cliente-form-dialog'
 
-type TipoFiltro = 'TODOS' | Cliente['tipo']
-
 const TAMANHO_PAGINA = 8
-
-const rotulosTipo: Record<Cliente['tipo'], string> = {
-  NORMAL: 'Normal',
-  BALCAO: 'Balcão',
-}
-
-const estilosTipo: Record<Cliente['tipo'], string> = {
-  NORMAL: 'bg-info-soft text-info-foreground',
-  BALCAO: 'bg-info-soft text-info-foreground',
-}
 
 function normalizarBusca(valor: string): string {
   return valor
@@ -57,7 +45,6 @@ function Clientes() {
   const [erro, setErro] = useState('')
   const [erroCarregamento, setErroCarregamento] = useState('')
   const [busca, setBusca] = useState('')
-  const [tipoFiltro, setTipoFiltro] = useState<TipoFiltro>('TODOS')
   const [dialogoAberto, setDialogoAberto] = useState(false)
   const [clienteEditando, setClienteEditando] = useState<Cliente | null>(null)
   const [recarregar, setRecarregar] = useState(0)
@@ -94,7 +81,6 @@ function Clientes() {
     const digitos = apenasDigitos(busca)
 
     return clientes.filter((cliente) => {
-      if (tipoFiltro !== 'TODOS' && cliente.tipo !== tipoFiltro) return false
       if (!consulta) return true
 
       return (
@@ -105,7 +91,7 @@ function Clientes() {
             apenasDigitos(cliente.telefone ?? '').includes(digitos)))
       )
     })
-  }, [busca, clientes, tipoFiltro])
+  }, [busca, clientes])
 
   const quantidadePaginas = Math.max(
     1,
@@ -261,25 +247,6 @@ function Clientes() {
               value={busca}
             />
           </label>
-          <label className="sr-only" htmlFor="clientes-tipo">
-            Filtrar por tipo
-          </label>
-          <select
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-44"
-            id="clientes-tipo"
-            onChange={(event) => {
-              setTipoFiltro(event.currentTarget.value as TipoFiltro)
-              setPagina(1)
-            }}
-            value={tipoFiltro}
-          >
-            <option value="TODOS">Todos os tipos</option>
-            {Object.entries(rotulosTipo).map(([tipo, rotulo]) => (
-              <option key={tipo} value={tipo}>
-                {rotulo}
-              </option>
-            ))}
-          </select>
         </div>
 
         {carregando ? (
@@ -307,7 +274,7 @@ function Clientes() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {clientes.length === 0
                   ? 'Cadastre seu primeiro cliente para começar.'
-                  : 'Ajuste a busca ou o tipo selecionado.'}
+                  : 'Ajuste a busca.'}
               </p>
             </div>
             {clientes.length === 0 && podeEditar && (
@@ -358,7 +325,7 @@ function Clientes() {
                         {cliente.email || '—'}
                       </td>
                       <td className="px-4 py-3">
-                        <TipoBadge tipo={cliente.tipo} />
+                        {cliente.is_balcao ? <TipoBadge /> : '—'}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
@@ -416,7 +383,7 @@ function Clientes() {
                     <div>
                       <dt className="text-xs text-muted-foreground">Tipo</dt>
                       <dd className="mt-1">
-                        <TipoBadge tipo={cliente.tipo} />
+                        {cliente.is_balcao ? <TipoBadge /> : '—'}
                       </dd>
                     </div>
                   </dl>
@@ -493,14 +460,8 @@ function Clientes() {
   )
 }
 
-function TipoBadge({ tipo }: { tipo: Cliente['tipo'] }) {
-  return (
-    <span
-      className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${estilosTipo[tipo]}`}
-    >
-      {rotulosTipo[tipo]}
-    </span>
-  )
+function TipoBadge() {
+  return <span className="inline-flex rounded-full bg-info-soft px-2.5 py-1 text-xs font-medium text-info-foreground">Balcão</span>
 }
 
 function AcoesCliente({
@@ -514,7 +475,7 @@ function AcoesCliente({
   onEditar: (cliente: Cliente) => void
   onExcluir: (cliente: Cliente) => void
 }) {
-  if (!podeEditar) return null
+  if (!podeEditar || cliente.is_balcao) return null
   return (
     <>
       <button

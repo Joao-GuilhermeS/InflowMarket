@@ -23,9 +23,6 @@ export function ClienteFormDialog({
   const [telefone, setTelefone] = useState(cliente?.telefone ?? '')
   const [email, setEmail] = useState(cliente?.email ?? '')
   const [endereco, setEndereco] = useState(cliente?.endereco ?? '')
-  const [tipo, setTipo] = useState<Cliente['tipo']>(
-    cliente?.tipo ?? 'NORMAL',
-  )
   const [erroNome, setErroNome] = useState('')
 
   useEffect(() => {
@@ -51,7 +48,6 @@ export function ClienteFormDialog({
       telefone: telefone.trim() || undefined,
       email: email.trim() || undefined,
       endereco: endereco.trim() || undefined,
-      tipo,
     })
   }
 
@@ -156,19 +152,6 @@ export function ClienteFormDialog({
                 type="email"
                 value={email}
               />
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Tipo
-              <select
-                className="h-10 rounded-lg border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onChange={(event) =>
-                  setTipo(event.currentTarget.value as Cliente['tipo'])
-                }
-                value={tipo}
-              >
-                <option value="NORMAL">Normal</option>
-                <option value="BALCAO">Balcão</option>
-              </select>
             </label>
           </div>
 

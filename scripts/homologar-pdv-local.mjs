@@ -42,11 +42,12 @@ if (process.argv[2] === 'preparar') {
     insert into public.usuario(id,auth_user_id,tenant_id,nome,email,perfil) values
       ('${a.usuario}','${a.auth}','${state.tenant}','Caixa 1','${a.email}','VENDEDOR'),
       ('${b.usuario}','${b.auth}','${state.tenant}','Caixa 2','${b.email}','VENDEDOR');
-    insert into public.cliente(id,tenant_id,nome,tipo) values('${state.cliente}','${state.tenant}','Balcão','BALCAO');
     insert into public.produto(id,tenant_id,nome,unidade,quantidade_estoque) values
       ('${state.produto}','${state.tenant}','Tomate Homologação','KG',5),
       ('${state.produtoRpc}','${state.tenant}','Produto RPC','KG',10);
     commit;`)
+  state.cliente = uuid(sql(`select id from public.cliente where tenant_id='${state.tenant}' and is_balcao`))
+  writeFileSync(statePath, JSON.stringify(state))
   console.log('Fixtures locais preparadas para dois caixas.')
 } else if (process.argv[2] === 'verificar') {
   const state = JSON.parse(readFileSync(statePath, 'utf8'))

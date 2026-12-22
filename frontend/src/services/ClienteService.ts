@@ -9,7 +9,7 @@ export interface Cliente {
   telefone: string | null
   email: string | null
   endereco: string | null
-  tipo: 'NORMAL' | 'BALCAO'
+  is_balcao: boolean
   ativo: boolean
   data_criacao: string
 }
@@ -21,7 +21,6 @@ export interface CriarCliente {
   telefone?: string
   email?: string
   endereco?: string
-  tipo?: 'NORMAL' | 'BALCAO'
   ativo?: boolean
 }
 
@@ -50,7 +49,6 @@ export async function criarCliente(
       telefone: cliente.telefone || null,
       email: cliente.email || null,
       endereco: cliente.endereco || null,
-      tipo: cliente.tipo ?? 'NORMAL',
       ativo: cliente.ativo ?? true,
     })
     .select()

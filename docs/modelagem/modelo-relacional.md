@@ -62,16 +62,11 @@ Representa um cliente do Tenant.
 | telefone | VARCHAR(30) | |
 | email | VARCHAR(150) | |
 | endereco | TEXT | |
-| tipo | ENUM | NOT NULL, DEFAULT NORMAL |
+| is_balcao | BOOLEAN | NOT NULL, DEFAULT FALSE, UNIQUE por tenant quando TRUE |
 | ativo | BOOLEAN | NOT NULL, DEFAULT TRUE |
 | data_criacao | TIMESTAMPTZ | NOT NULL |
 
-Tipos:
-
-- NORMAL
-- BALCAO
-
-O cliente `BALCAO` representa a conta utilizada para vendas avulsas e segue as regras de cliente definidas no domínio.
+Cada loja possui uma conta de balcão criada automaticamente para vendas avulsas à vista, sem cadastro individual do comprador.
 
 ### 2.4 CONTA_CLIENTE
 

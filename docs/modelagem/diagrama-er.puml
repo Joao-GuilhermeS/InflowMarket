@@ -40,7 +40,7 @@ entity "CLIENTE" as cliente {
     telefone : VARCHAR(30)
     email : VARCHAR(150)
     endereco : TEXT
-    tipo : tipo_cliente
+    is_balcao : BOOLEAN
     ativo : BOOLEAN
     data_criacao : TIMESTAMPTZ
 }
