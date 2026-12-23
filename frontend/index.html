@@ -27,7 +27,26 @@
     <title>InflowMarket</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="inicio-app" role="status" style="font-family:system-ui,sans-serif;max-width:32rem;margin:12vh auto;padding:1.5rem;color:#17324d;background:#fff;border-radius:12px">
+        <h1 style="font-size:1.4rem">Carregando InflowMarket…</h1>
+        <p id="mensagem-inicio">Aguarde a abertura do sistema.</p>
+        <button id="repetir-inicio" type="button" hidden> Tentar novamente </button>
+      </main>
+    </div>
+    <script>
+      (() => {
+        const inicio = document.getElementById('inicio-app')
+        const tentar = document.getElementById('repetir-inicio')
+        tentar.addEventListener('click', () => window.location.reload())
+        window.setTimeout(() => {
+          if (!inicio.isConnected) return
+          inicio.querySelector('h1').textContent = 'O sistema demorou para carregar'
+          document.getElementById('mensagem-inicio').textContent = 'Verifique a conexão e tente novamente. Seus dados locais serão preservados.'
+          tentar.hidden = false
+        }, 15000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
