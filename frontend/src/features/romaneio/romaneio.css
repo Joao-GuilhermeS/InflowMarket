@@ -51,6 +51,7 @@
 .rom-form-items>div,.rom-form-items>label,.rom-dialog .rom-checkbox { display:flex; align-items:center; gap:10px }
 .rom-form-items>div,.rom-form-items>label { justify-content:space-between }
 .rom-form-items input { width:90px }
+.rom-dialog .rom-checkbox input { width:auto; padding:0 }
 .rom-error,.rom-notice { padding:12px; border-radius:8px; background:var(--info-soft); color:var(--info-foreground) }
 .rom-error { color:var(--destructive); background:var(--destructive-soft) }
 @media(max-width:900px) { .rom-page-heading { align-items:flex-start; flex-direction:column } }

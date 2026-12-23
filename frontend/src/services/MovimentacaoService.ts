@@ -203,9 +203,9 @@ export async function detalharMovimentacao(tipo: TipoMovimentacao, id: string): 
         secao('Venda', [['Cliente', clienteData.nome], ['Documento', clienteData.cpf_cnpj], ['Telefone', clienteData.telefone], ['Vendedor', vendedorData.nome], ['Data e hora', dataHora(venda.data_venda)], ['Tipo', venda.tipo_venda], ['Forma de pagamento', venda.forma_pagamento], ['Valor total', moeda(valor)], ['Valor recebido', moeda(Number(venda.valor_pago))], ['Saldo', moeda(Number(venda.saldo))], ['Status', venda.status]]),
         secao('Itens', (itens.data ?? []).map(item => [`${nomesProdutos.get(item.produto_id) ?? 'Produto indisponível'} · ${item.quantidade} × ${moeda(Number(item.preco_unitario))}`, moeda(Number(item.valor_total))])),
         secao('Recebimentos aplicados', await Promise.all((pagamentos.data ?? []).map(async app => {
-          const paymentResult = await supabase.from('pagamento').select('data,forma_pagamento,valor').eq('id', app.pagamento_id).single()
+          const paymentResult = await supabase.from('pagamento').select('data,forma_pagamento,valor,status').eq('id', app.pagamento_id).single()
           const payment = exigirLinha(paymentResult.data, paymentResult.error, 'o recebimento aplicado')
-          return [`${dataHora(payment.data)} · ${payment.forma_pagamento}`, `${moeda(Number(app.valor_aplicado))} de ${moeda(Number(payment.valor))}`] as [string, string]
+          return [`${dataHora(payment.data)} · ${payment.forma_pagamento} · ${payment.status}`, `${moeda(Number(app.valor_aplicado))} de ${moeda(Number(payment.valor))}`] as [string, string]
         }))),
         secao('Devoluções relacionadas', (devolucoes.data ?? []).map(item => [`${dataHora(item.data)} · ${item.status}`, `${moeda(Number(item.valor_total))} · abatido ${moeda(Number(item.valor_abatido ?? 0))} · estornado ${moeda(Number(item.valor_estornado ?? 0))}`])),
       ],
@@ -257,7 +257,7 @@ export async function detalharMovimentacao(tipo: TipoMovimentacao, id: string): 
         secao('Aplicações', aplicacoesAtuais.map(app => [`Venda #${numeros.get(app.venda_id) ?? app.venda_id}`, moeda(Number(app.valor_aplicado))])),
       ],
       historico,
-      edicao: {
+      edicao: payment.status === 'REGISTRADO' ? {
         tipo: 'recebimento',
         valor,
         forma: payment.forma_pagamento,
@@ -267,7 +267,7 @@ export async function detalharMovimentacao(tipo: TipoMovimentacao, id: string): 
           + aplicacoesAtuais.reduce((total, row) => total + Number(row.valor_aplicado), 0),
         pixDestino: payment.pix_destino,
         pixContas: (contasPix.data ?? []).map(row => ({ nome: row.nome, pixKey: row.pix_key })),
-      },
+      } : undefined,
     }
   }
 
