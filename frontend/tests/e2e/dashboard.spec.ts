@@ -256,9 +256,9 @@ test('exporta relatório CSV com período ativo', async ({ page }) => {
   expect(csv).toContain('pix@loja.test')
 })
 
-test('separa indicadores, abre fallback e consulta cache offline', async ({ page, context }, testInfo) => {
+test('separa indicadores, abre fallback e consulta cache offline', async ({ page, context }) => {
   await expect(page.getByRole('heading',{name:'Posição atual'})).toBeVisible()
-  if (testInfo.project.name === 'mobile') await page.getByText('Ver mais indicadores').click()
+  if ((page.viewportSize()?.width ?? 0) < 500) await page.getByText('Ver mais indicadores').click()
   await expect(page.getByRole('heading',{name:'Movimento do período'})).toBeVisible()
   await expect(page.getByText('Compras no período',{exact:true}).filter({visible:true})).toBeVisible()
   await expect(page.getByText('Recebido no período',{exact:false})).toHaveCount(1)

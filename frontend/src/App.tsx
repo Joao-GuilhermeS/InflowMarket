@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './context/useAuth'
 import Layout from './components/Layout'
+import { TelaCarregamento } from './components/TelaCarregamento'
 import { podeAcessarRota } from './auth/permissions'
 
 const LoginPage = lazy(() => import('./pages/Login'))
@@ -23,12 +24,7 @@ function App() {
   const { user, usuario, carregando, sair, acessoOffline } = useAuth()
 
   if (carregando) {
-    return (
-      <div className="loading-screen">
-        <span className="loading-spinner" aria-hidden="true" />
-        <span>Carregando sua sessão...</span>
-      </div>
-    )
+    return <TelaCarregamento />
   }
 
   if (user && !usuario) return <main className="startup-error"><h1>Acesso indisponível</h1><p>Sua conta está inativa ou não está vinculada a uma loja. Fale com o gerente.</p><button onClick={() => void sair()}>Sair da conta</button></main>
