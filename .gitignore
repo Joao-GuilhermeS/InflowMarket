@@ -21,3 +21,12 @@ output/playwright/
 
 # Anexos locais da sessão
 .codex-attachments/
+
+# Relatórios locais do Playwright
+frontend/test-results/
+frontend/playwright-report/
+
+# Compartilhar apenas as recomendacoes de extensoes do workspace
+!.vscode/
+.vscode/*
+!.vscode/extensions.json
