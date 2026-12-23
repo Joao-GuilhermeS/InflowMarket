@@ -10,13 +10,15 @@ import { HeroKpiCard } from '../features/dashboard/HeroKpiCard'
 import { SalesChart3D } from '../features/dashboard/SalesChart3D'
 import { RiskSummaryStrip } from '../features/dashboard/RiskSummaryStrip'
 import { SecondaryOperationsSection } from '../features/dashboard/SecondaryOperationsSection'
+import { exportarRelatorioDashboard } from '../features/dashboard/exportDashboardCsv'
+import { moeda } from '../features/dashboard/calculations'
 import '../features/dashboard/dashboard.css'
 
 const periodos: Periodo[] = ['hoje','7d','30d','semana','mes','ano','personalizado']
 export default function Dashboard() {
   const { usuario, acessoOffline } = useAuth()
   const [params,setParams] = useSearchParams()
-  const periodo = periodos.includes(params.get('periodo') as Periodo) ? params.get('periodo') as Periodo : '30d'
+  const periodo = periodos.includes(params.get('periodo') as Periodo) ? params.get('periodo') as Periodo : 'mes'
   const padrao = intervaloPadrao(periodo === 'personalizado' ? '30d' : periodo)
   const inicio = params.get('inicio') ?? padrao.inicio
   const fim = params.get('fim') ?? padrao.fim
@@ -62,16 +64,28 @@ export default function Dashboard() {
   const opcoes = usuario?.perfil === 'DESENVOLVEDOR' && !usuario.tenant_id ? [{id:'',nome:'Todas as lojas'},...lojas] : lojas
   const loja = opcoes.find(l=>l.id===(tenantId ?? ''))?.nome ?? (tenantId ? 'Loja ativa' : 'Todas as lojas')
   return <div className="dx-page">
-    <DashboardHeader loja={loja} lojas={opcoes} selecionarLoja={setEscolha} selecionada={tenantId ?? ''} atualizado={leitura?.atualizadoEm} cache={leitura?.cache ?? false} carregando={carregando} atualizar={()=>setRevisao(v=>v+1)}/>
+    <DashboardHeader loja={loja} lojas={opcoes} selecionarLoja={setEscolha} selecionada={tenantId ?? ''} atualizado={leitura?.atualizadoEm} cache={leitura?.cache ?? false} carregando={carregando} atualizar={()=>setRevisao(v=>v+1)} exportar={()=>{if(leitura) exportarRelatorioDashboard(leitura.dados,intervalo)}}/>
     <PeriodFilterSheet intervalo={intervalo} mudar={mudar}/>
     {!valido && <p role="alert">Informe um intervalo válido com início anterior ou igual ao fim.</p>}
     {erro && !carregando && <div role="alert" className="dx-card">{erro} <button onClick={()=>setRevisao(v=>v+1)}>Tentar novamente</button></div>}
     {carregando && <div className="dx-skeleton" role="status">Carregando indicadores…</div>}
     {dados && <div className="dx-content">
-      <HeroKpiCard faturamento={dados.faturamento} anterior={dados.faturamentoAnterior} recebido={dados.recebidoPeriodo}/>
-      <SalesChart3D key={inicio+fim} intervalo={intervalo} serie={dados.serieVendas}/>
+      <div className="dx-overview-grid">
+        <div className="dx-overview-side">
+          <HeroKpiCard faturamento={dados.faturamento} anterior={dados.faturamentoAnterior}/>
+          <div className="dx-period-cards">
+            <section className="dx-card dx-period-card">
+              <span>Recebido no período</span><strong>{moeda(dados.recebidoPeriodo)}</strong>
+            </section>
+            <section className="dx-card dx-period-card">
+              <span>Compras</span><small>no período</small><strong>{moeda(dados.comprasPeriodo)}</strong>
+            </section>
+          </div>
+        </div>
+        <SalesChart3D key={inicio+fim} serie={dados.serieFinanceira}/>
+      </div>
       <RiskSummaryStrip dados={dados}/>
-      <SecondaryOperationsSection dados={dados}/>
+      <SecondaryOperationsSection dados={dados} intervalo={intervalo} tenantId={tenantId}/>
     </div>}
   </div>
 }

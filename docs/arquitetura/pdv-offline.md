@@ -6,7 +6,9 @@ Manter o PDV disponível durante falhas de internet ou do Supabase em terminais 
 
 ## Arquitetura
 
-O navegador serve a aplicação pelo cache da PWA e guarda catálogos e operações no IndexedDB. Uma fila durável envia cada venda à RPC `registrar_venda` com a mesma chave UUID e o mesmo conteúdo até receber confirmação. A RPC valida novamente identidade, loja e dados e consolida os efeitos em uma transação. A fila mantém o resultado confirmado e os dados de auditoria. A sincronização roda com a aplicação aberta e na retomada de conexão, sem depender de Background Sync.
+O navegador serve a aplicação pelo cache da PWA e guarda catálogos e operações no IndexedDB. Uma fila durável envia cada venda à RPC `registrar_venda_offline` com a mesma chave UUID e o mesmo conteúdo até receber confirmação. A RPC valida novamente identidade, loja e dados e consolida os efeitos em uma transação. A fila mantém o resultado confirmado e os dados de auditoria. A sincronização roda com a aplicação aberta e na retomada de conexão, sem depender de Background Sync.
+
+Contas Pix ativas da loja são incluídas no catálogo local. Ao escolher Pix no caixa, o operador seleciona o destino e o PDV gera um QR Code com o total atualizado. O identificador da conta acompanha a venda na fila; no servidor, a conta é revalidada para a mesma loja e os dados da chave são registrados como snapshot na venda e no recebimento. No modo offline, só é possível selecionar contas presentes no catálogo previamente sincronizado. Contas são cadastradas, editadas ou desativadas em **Usuários > Configurações da loja**; contas usadas em vendas não são removidas do histórico.
 
 Cada registro local pertence a uma loja e a um operador. O terminal tem identificador próprio. Os horários de operação e de recebimento devem ser preservados. O navegador é armazenamento sujeito a limpeza e falha física. Monitorar pendências e definir procedimento de recuperação é obrigatório antes de uso em produção.
 
@@ -61,9 +63,9 @@ O acesso offline precisa de autorização local limitada e não pode garantir re
 
 ## Uso e implantação
 
-1. Em homologação, aplicar as migrações do Supabase, incluindo `20261221124255_rastreio_vendas_offline.sql` e `20261221125549_limita_data_venda_offline.sql`, antes de publicar o frontend correspondente.
+1. Em homologação, aplicar as migrações do Supabase, incluindo `20261221124255_rastreio_vendas_offline.sql`, `20261221125549_limita_data_venda_offline.sql` e `20261222233000_tenant_multiplas_contas_pix.sql`, antes de publicar o frontend correspondente.
 2. Servir o frontend por HTTPS. Service Worker e Web Locks exigem contexto seguro, com exceção de localhost para testes.
-3. Entrar online com o operador e abrir o PDV para preparar o catálogo. Confirmar que a loja usa a política `PERMITIR` para vender com estoque flexível durante a queda.
+3. Entrar online com o operador e abrir o PDV para preparar o catálogo. Cadastrar as contas Pix em **Usuários > Configurações da loja** e atualizar o PDV antes de operar offline. Confirmar que a loja usa a política `PERMITIR` para vender com estoque flexível durante a queda.
 4. Desligar a rede, registrar uma venda, recarregar a página e conferir a fila. A impressão local é provisória e não tem validade fiscal.
 5. Reconectar com a mesma conta. A fila envia a venda com a chave original e preserva os dados até a confirmação. Revisar os conflitos no painel.
 6. Validar em banco real os movimentos, o financeiro, o vencimento, a auditoria, dois caixas simultâneos e sessões revogadas antes da liberação gradual.

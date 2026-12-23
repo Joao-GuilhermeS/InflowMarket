@@ -31,7 +31,7 @@ export function preverBaixa(vendas: VendaFinanceira[], selecionada: VendaFinance
 export const dia = (data = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(data)
 export const dataCurta = (v: string | null) => v ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short' }).format(new Date(v.length === 10 ? `${v}T12:00:00-03:00` : v)) : '—'
 export const dataHora = (v: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(v))
-export const formas: Record<string, string> = { PIX: 'PIX', DINHEIRO: 'Dinheiro', CARTAO: 'Cartão', TRANSFERENCIA: 'Transferência' }
+export const formas: Record<string, string> = { PIX: 'Pix', DINHEIRO: 'Dinheiro', CARTAO: 'Cartão', CHEQUE: 'Cheque', TRANSFERENCIA: 'Transferência' }
 export const normalizar = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 export function noPeriodo(data: string, inicio: string, fim: string) { const d = dia(new Date(data)); return (!inicio || d >= inicio) && (!fim || d <= fim) }
 export function prazo(vendas: VendaFinanceira[], hoje = dia()) {

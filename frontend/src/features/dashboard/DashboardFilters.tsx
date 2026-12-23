@@ -6,9 +6,9 @@ import { DashboardDialog } from './DashboardDialog'
 export function PeriodFilterSheet({ intervalo, mudar }: { intervalo: Intervalo; mudar: (i: Intervalo) => void }) {
   const [aberto,setAberto] = useState(false)
   const [rascunho,setRascunho] = useState(intervalo)
-  const opcoes: [Periodo,string][] = [['hoje','Hoje'],['7d','7d'],['30d','30d']]
+  const opcoes: [Exclude<Periodo,'personalizado'>,string][] = [['hoje','Hoje'],['semana','Esta semana'],['mes','Este mês']]
   return <section className="dx-filters" aria-label="Período">
-    <div className="dx-tabs">{opcoes.map(([p,n]) => <button key={p} aria-pressed={intervalo.periodo===p} onClick={() => { if (p !== 'personalizado') mudar(intervaloPadrao(p)) }}>{n}</button>)}</div>
+    <div className="dx-tabs">{opcoes.map(([p,n]) => <button key={p} aria-pressed={intervalo.periodo===p} onClick={() => mudar(intervaloPadrao(p))}>{n}</button>)}</div>
     <button className="dx-period" aria-haspopup="dialog" aria-pressed={intervalo.periodo==='personalizado'} onClick={() => { setRascunho({...intervalo,periodo:'personalizado'}); setAberto(true) }}><CalendarDays size={17}/> Período</button>
     <DashboardDialog aberto={aberto} fechar={() => setAberto(false)} titulo="Selecionar período">
       <form onSubmit={e => { e.preventDefault(); if (intervaloValido(rascunho) && rascunho.inicio >= '1001-01-01') { mudar(rascunho); setAberto(false) } }}>

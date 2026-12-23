@@ -7,7 +7,7 @@ declare
   ca uuid:=gen_random_uuid(); cb uuid:=gen_random_uuid();
   va uuid:=gen_random_uuid(); vc uuid:=gen_random_uuid(); vb uuid:=gen_random_uuid();
   hoje date:=(now() at time zone 'America/Sao_Paulo')::date;
-  dados jsonb; rejeitado boolean;
+  dados jsonb; rejeitado boolean; total_inicial bigint; ativos_iniciais bigint;
 begin
   begin
     insert into public.tenant(id,nome) values(ta,'Dashboard A'),(tb,'Dashboard B');
@@ -35,13 +35,16 @@ begin
       or (dados->'formasPagamento'->0->>'total')::numeric<>40
       then raise exception 'Totais do dashboard divergentes: %',dados; end if;
     execute 'reset role';
+    select count(*),count(*) filter(where ativo) into total_inicial,ativos_iniciais
+      from public.cliente where tenant_id=ta;
     insert into public.devolucao(tenant_id,venda_id,usuario_id,valor_total,estorno_externo)
       values(ta,va,um,10,false);
     insert into public.cliente(tenant_id,nome)
       select ta,'Cliente de teste '||n from generate_series(1,1001) n;
+    update public.cliente set ativo=false where id=ca;
     execute 'set local role authenticated';
     dados:=public.dashboard_executivo(ta,hoje,hoje,hoje-1);
-    if (dados->>'faturamento')::numeric<>90 or (dados->>'clientesCadastrados')::int<>1002
+    if (dados->>'faturamento')::numeric<>90 or (dados->>'clientesCadastrados')::bigint<>total_inicial+1001 or (dados->>'clientesAtivos')::bigint<>ativos_iniciais+1000
       then raise exception 'Devolução ou agregação acima do limite divergente: %',dados; end if;
     rejeitado:=false;
     begin perform public.dashboard_executivo(tb,hoje,hoje,hoje-1);

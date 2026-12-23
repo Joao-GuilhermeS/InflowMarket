@@ -46,6 +46,7 @@ export interface FinalizarVendaInput {
   vendedorId: string
   tipoVenda: 'AVISTA' | 'PRAZO'
   formaPagamento: 'DINHEIRO' | 'CARTAO' | 'PIX' | null
+  pixContaId?: string | null
   prazoDias: number | null
   itens: ItemCarrinho[]
 }
@@ -184,6 +185,7 @@ export async function finalizarVenda(
     p_vendedor_id: input.vendedorId,
     p_tipo: input.tipoVenda,
     p_forma: input.formaPagamento,
+    p_pix_conta_id: input.pixContaId ?? null,
     p_prazo: input.prazoDias,
     p_chave: input.chave,
     p_itens: input.itens.map(item => ({
@@ -202,7 +204,7 @@ export async function buscarRomaneio(
   const { data: venda, error: erroVenda } = await supabase
     .from('venda')
     .select(
-      'id, tenant_id, numero, data_venda, cliente_id, vendedor_id, tipo_venda, forma_pagamento, prazo_dias, data_vencimento, valor_total, valor_pago, saldo, status',
+      'id, tenant_id, numero, data_venda, cliente_id, vendedor_id, tipo_venda, forma_pagamento, prazo_dias, data_vencimento, valor_total, valor_pago, saldo, status, pix_destino, pix_recebedor, pix_cidade',
     )
     .eq('id', vendaId)
     .single()
@@ -297,7 +299,10 @@ export async function buscarRomaneio(
     tenantId: venda.tenant_id,
     tenantNome: tenantResult.data.nome,
     tenantLogo: tenantResult.data.logo_url || tenantResult.data.logo,
-    tenantEmail: tenantResult.data.email, pixKey: tenantResult.data.pix_key, pixName: tenantResult.data.pix_receiver_name, pixCity: tenantResult.data.pix_city,
+    tenantEmail: tenantResult.data.email,
+    pixKey: venda.pix_destino ?? tenantResult.data.pix_key,
+    pixName: venda.pix_recebedor ?? tenantResult.data.pix_receiver_name,
+    pixCity: venda.pix_cidade ?? tenantResult.data.pix_city,
     tenantDocumento: tenantResult.data.documento,
     tenantTelefone: tenantResult.data.telefone,
     tenantEndereco: tenantResult.data.endereco,

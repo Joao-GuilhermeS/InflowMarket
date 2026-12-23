@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Package, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { podeGerenciarAdministracao } from '../auth/permissions'
@@ -28,6 +29,7 @@ function normalizarBusca(valor: string): string {
 
 function Produtos() {
   const { usuario } = useAuth()
+  const [params] = useSearchParams()
   const podeEditar = podeGerenciarAdministracao(usuario?.perfil ?? null)
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -36,7 +38,7 @@ function Produtos() {
   const [erroCarregamento, setErroCarregamento] = useState('')
   const [termoBusca, setTermoBusca] = useState('')
   const [statusFiltro, setStatusFiltro] = useState<StatusFiltro>('todos')
-  const [estoqueFiltro, setEstoqueFiltro] = useState<EstoqueFiltro>('todos')
+  const [estoqueFiltro, setEstoqueFiltro] = useState<EstoqueFiltro>(params.get('estoque') === 'zerados' ? 'zerados' : 'todos')
   const [dialogoAberto, setDialogoAberto] = useState(false)
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null)
   const [recarregar, setRecarregar] = useState(0)

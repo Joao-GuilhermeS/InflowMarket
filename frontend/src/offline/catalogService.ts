@@ -4,6 +4,7 @@ import type { OfflineScope } from './database'
 import type { Cliente } from '../services/ClienteService'
 import type { Produto } from '../services/ProdutoService'
 import type { Vendedor } from '../services/VendaService'
+import { listarContasPix } from '../services/PixContaService'
 
 class FalhaCatalogo extends Error {
   temporaria: boolean
@@ -35,7 +36,7 @@ async function paginar<T>(buscar: (inicio: number, fim: number, signal: AbortSig
 }
 
 async function baixarCatalogo(scope: OfflineScope): Promise<CatalogoPDV> {
-  const [clientes, produtos, vendedores, lojaResult] = await Promise.all([
+  const [clientes, produtos, vendedores, lojaResult, contasPix] = await Promise.all([
     paginar<Cliente>((inicio, fim, signal) => supabase.from('cliente').select('*')
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
     paginar<Produto>((inicio, fim, signal) => supabase.from('produto').select('*')
@@ -44,8 +45,9 @@ async function baixarCatalogo(scope: OfflineScope): Promise<CatalogoPDV> {
       .eq('tenant_id', scope.tenantId).eq('ativo', true).order('id').range(inicio, fim).abortSignal(signal)),
     supabase.from('tenant').select('id,nome,logo,logo_url,pix_key,pix_receiver_name,pix_city,documento,telefone,endereco,politica_estoque')
       .eq('id', scope.tenantId).abortSignal(AbortSignal.timeout(15000)).single(),
+    listarContasPix(scope.tenantId),
   ])
-  const loja = validarResposta(lojaResult) as LojaLocal
+  const loja = { ...validarResposta(lojaResult), contas_pix: contasPix } as LojaLocal
   return { clientes, produtos, vendedores, loja, updatedAt: new Date().toISOString() }
 }
 

@@ -29,7 +29,7 @@ function FinanceiroLoja() {
   const [versao, setVersao] = useState(0)
   const [busca, setBusca] = useState('')
   const [visao, setVisao] = useState('abertos')
-  const [status, setStatus] = useState('todos')
+  const [status, setStatus] = useState(params.get('status') === 'atraso' ? 'atraso' : 'todos')
   const [inicio, setInicio] = useState('')
   const [fim, setFim] = useState('')
   const [pagina, setPagina] = useState(1)

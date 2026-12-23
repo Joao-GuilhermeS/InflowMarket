@@ -6,7 +6,7 @@ import {
 import { terminalAtual } from './sync'
 
 type Campos = Pick<RascunhoPDV,
-  'itens' | 'clienteId' | 'vendedorId' | 'tipoVenda' | 'formaPagamento' | 'prazoDias'>
+  'itens' | 'clienteId' | 'vendedorId' | 'tipoVenda' | 'formaPagamento' | 'pixContaId' | 'prazoDias'>
 
 export function useRascunhoPDV(
   scope: OfflineScope | undefined, campos: Campos, restaurar: (draft: RascunhoPDV) => void,
@@ -20,7 +20,7 @@ export function useRascunhoPDV(
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const restoreRef = useRef(restaurar)
   useEffect(() => { restoreRef.current = restaurar }, [restaurar])
-  const { itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias } = campos
+  const { itens, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias } = campos
   const pronto = Boolean(identidade && estado.scope === identidade && estado.pronto)
 
   useEffect(() => {
@@ -65,12 +65,12 @@ export function useRascunhoPDV(
     if (!tenantId || !userId || !pronto || encerrado.current) return
     const draft: RascunhoPDV = {
       tenantId, userId, id: id.current, itens, clienteId, vendedorId, tipoVenda,
-      formaPagamento, prazoDias, updatedAt: new Date().toISOString(),
+      formaPagamento, pixContaId, prazoDias, updatedAt: new Date().toISOString(),
     }
     writes.current = writes.current.catch(() => undefined).then(() => salvarRascunho(draft))
       .then(() => setEstado(e => e.scope === identidade && e.erro ? { ...e, erro: '' } : e))
       .catch(() => setEstado(e => e.scope === identidade ? { ...e, erro: 'Falha ao salvar o carrinho neste dispositivo.' } : e))
-  }, [tenantId, userId, identidade, pronto, itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias])
+  }, [tenantId, userId, identidade, pronto, itens, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias])
 
   async function enfileirar(payload: VendaLocalPayload, receipt: Record<string, unknown>) {
     if (!tenantId || !userId || !pronto) throw new Error('Armazenamento local indisponível.')

@@ -2,6 +2,7 @@ import { offlineDb, type CatalogSnapshot, type OfflineDatabase, type OfflineScop
 import type { Cliente } from '../services/ClienteService'
 import type { Produto } from '../services/ProdutoService'
 import type { Vendedor } from '../services/VendaService'
+import type { ContaPix } from '../services/PixContaService'
 
 export interface LojaLocal {
   id: string
@@ -10,6 +11,7 @@ export interface LojaLocal {
   pix_key?: string | null
   pix_receiver_name?: string | null
   pix_city?: string | null
+  contas_pix?: ContaPix[]
   logo: string | null
   documento: string | null
   telefone: string | null

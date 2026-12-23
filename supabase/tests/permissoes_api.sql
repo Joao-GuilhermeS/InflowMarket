@@ -16,10 +16,10 @@ begin
   if has_table_privilege('anon','public.produto','SELECT') or
      has_table_privilege('anon','public.venda','TRUNCATE') or
      has_function_privilege('anon','public.get_current_usuario()','EXECUTE') or
-     has_function_privilege('anon','public.registrar_venda_offline(uuid,uuid,uuid,text,text,integer,jsonb,uuid,uuid,timestamptz,uuid)','EXECUTE') then
+     has_function_privilege('anon','public.registrar_venda_offline(uuid,uuid,uuid,text,text,integer,jsonb,uuid,uuid,timestamptz,uuid,uuid)','EXECUTE') then
     raise exception 'Acesso anônimo indevido';
   end if;
-  if not has_function_privilege('authenticated','public.registrar_venda_offline(uuid,uuid,uuid,text,text,integer,jsonb,uuid,uuid,timestamptz,uuid)','EXECUTE') or
+  if not has_function_privilege('authenticated','public.registrar_venda_offline(uuid,uuid,uuid,text,text,integer,jsonb,uuid,uuid,timestamptz,uuid,uuid)','EXECUTE') or
      not has_function_privilege('service_role','public.gerenciar_equipe_tenant(uuid,uuid,text,uuid,jsonb)','EXECUTE') then
     raise exception 'RPC necessária indisponível';
   end if;

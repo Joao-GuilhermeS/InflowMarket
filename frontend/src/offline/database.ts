@@ -15,6 +15,7 @@ export interface VendaLocalPayload {
   p_forma: 'DINHEIRO' | 'CARTAO' | 'PIX' | null
   p_prazo: number | null
   p_chave: string
+  p_pix_conta_id?: string | null
   p_itens: { produto_id: string; quantidade: number; preco: number }[]
 }
 
@@ -50,6 +51,7 @@ export interface RascunhoPDV extends OfflineScope {
   vendedorId: string
   tipoVenda: 'AVISTA' | 'PRAZO'
   formaPagamento: 'DINHEIRO' | 'CARTAO' | 'PIX'
+  pixContaId?: string
   prazoDias: number
   updatedAt: string
 }

@@ -10,12 +10,14 @@ const Clientes = lazy(() => import('./pages/Clientes'))
 const Produtos = lazy(() => import('./pages/Produtos'))
 const Fornecedores = lazy(() => import('./pages/Fornecedores'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Recebimentos = lazy(() => import('./pages/Recebimentos'))
 const PDV = lazy(() => import('./pages/PDV'))
 const Vendas = lazy(() => import('./pages/Vendas'))
 const Financeiro = lazy(() => import('./pages/Financeiro'))
 const Usuarios = lazy(() => import('./pages/Usuarios'))
 const RomaneioView = lazy(() => import('./pages/RomaneioView'))
 const RelatorioDiario = lazy(() => import('./pages/RelatorioDiario'))
+const Movimentacoes = lazy(() => import('./pages/Movimentacoes'))
 
 function App() {
   const { user, usuario, carregando, sair, acessoOffline } = useAuth()
@@ -37,6 +39,7 @@ function App() {
         <Route element={<RotaAutorizada />}>
           <Route path="/pdv" element={<PDV />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/recebimentos" element={<Recebimentos />} />
           <Route path="*" element={<Navigate to="/pdv" replace />} />
         </Route>
       </Routes>
@@ -61,6 +64,9 @@ function App() {
         <Route element={user ? <RotaAutorizada /> : <Navigate to="/login" replace />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
+          <Route path="recebimentos" element={<Recebimentos />} />
+          <Route path="movimentacoes" element={<Movimentacoes />} />
+          <Route path="movimentacoes/:tipo/:id" element={<Movimentacoes />} />
           <Route path="pdv" element={<PDV />} />
           <Route path="vendas" element={<Vendas />} />
           <Route path="relatorio-diario" element={<RelatorioDiario />} />

@@ -1293,6 +1293,85 @@ kbd {
   color: var(--primary);
 }
 
+.pix-checkout {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.pix-checkout > label {
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pix-checkout select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.pix-checkout select:focus {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--focus-shadow);
+}
+
+.pix-checkout-qr {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.pix-checkout-qr > svg {
+  flex: 0 0 auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pix-checkout-qr > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.pix-checkout-qr strong {
+  color: var(--foreground);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pix-checkout-qr span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pix-checkout-qr button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: 36px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 11px;
+}
+
 .deadline-control {
   display: flex;
   min-height: 46px;

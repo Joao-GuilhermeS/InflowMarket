@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleDollarSign,
   Clock3,
+  Copy,
   Minus,
   Package,
   Plus,
@@ -18,6 +19,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useCarrinho } from '../hooks/useCarrinho'
@@ -36,6 +38,7 @@ import {
   buscarUltimoPreco,
 } from '../services/VendaService'
 import type { Vendedor } from '../services/VendaService'
+import { generatePixPayload } from '../utils/pix'
 
 type FormaPagamento = 'DINHEIRO' | 'CARTAO' | 'PIX'
 type CampoRapido = 'quantidade' | 'preco_unitario'
@@ -99,6 +102,8 @@ function PDV() {
   const [tipoVenda, setTipoVenda] = useState<'AVISTA' | 'PRAZO'>('AVISTA')
   const [formaPagamento, setFormaPagamento] =
     useState<FormaPagamento>('DINHEIRO')
+  const [pixContaId, setPixContaId] = useState('')
+  const [pixTxid, setPixTxid] = useState(() => `PDV${crypto.randomUUID().replace(/-/g, '').slice(0, 22)}`)
   const [prazoDias, setPrazoDias] = useState(7)
   const [carregando, setCarregando] = useState(true)
   const [recarregarDados, setRecarregarDados] = useState(0)
@@ -121,6 +126,28 @@ function PDV() {
   const buscaProdutoRef = useRef<HTMLInputElement>(null)
   const tenantId = usuario?.tenant_id
   const usuarioId = usuario?.id
+  const contasPix = loja?.contas_pix ?? []
+  const contaPixSelecionada = contasPix.find(conta => conta.id === pixContaId)
+  const pixQr = useMemo(() => {
+    if (formaPagamento !== 'PIX' || !contaPixSelecionada || total <= 0) return { payload: '', erro: '' }
+    try {
+      return {
+        payload: generatePixPayload({
+          pixKey: contaPixSelecionada.pix_key,
+          receiverName: contaPixSelecionada.pix_receiver_name,
+          city: contaPixSelecionada.pix_city,
+          amount: total,
+          txid: pixTxid,
+        }),
+        erro: '',
+      }
+    } catch (error) {
+      return {
+        payload: '',
+        erro: error instanceof Error ? error.message : 'Não foi possível gerar o QR Code Pix.',
+      }
+    }
+  }, [formaPagamento, contaPixSelecionada, total, pixTxid])
   const scope = tenantId && usuarioId ? { tenantId, userId: usuarioId } : undefined
   const vendasLocais = useFilaLocal(scope)
   const produtosEstimados = useMemo(() => {
@@ -136,18 +163,20 @@ function PDV() {
   const rascunho = useRascunhoPDV(
     tenantId && usuarioId && catalogoScope === `${tenantId}:${usuarioId}`
       ? { tenantId, userId: usuarioId } : undefined,
-    { itens, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias },
+    { itens, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias },
     draft => {
       restaurar(draft.itens)
       setClienteId(draft.clienteId)
       setBuscaCliente(clientes.find(c => c.id === draft.clienteId)?.nome ?? '')
       setVendedorId(draft.vendedorId)
-      setTipoVenda(draft.tipoVenda); setFormaPagamento(draft.formaPagamento); setPrazoDias(draft.prazoDias)
+      setTipoVenda(draft.tipoVenda); setFormaPagamento(draft.formaPagamento)
+      if (draft.pixContaId) setPixContaId(draft.pixContaId)
+      setPrazoDias(draft.prazoDias)
     },
   )
 
   const dadosPagamento = JSON.stringify([
-    tenantId, usuarioId, clienteId, vendedorId, tipoVenda, formaPagamento, prazoDias, total,
+    tenantId, usuarioId, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias, total,
     itens.map(item => [item.produto.id, item.quantidade, item.preco_unitario]),
   ])
   const [confirmacao, setConfirmacao] = useState({ dados: dadosPagamento, confirmada: false })
@@ -157,6 +186,17 @@ function PDV() {
   const pagamentoConfirmado = confirmacao.dados === dadosPagamento && confirmacao.confirmada
   function setPagamentoConfirmado(confirmada: boolean) {
     setConfirmacao({ dados: dadosPagamento, confirmada })
+  }
+
+  async function copiarCodigoPix() {
+    try {
+      if (!navigator.clipboard) throw new Error('Área de transferência indisponível.')
+      await navigator.clipboard.writeText(pixQr.payload)
+      setAviso('Código Pix copiado.')
+      setErro('')
+    } catch {
+      setErro('Não foi possível copiar o código Pix neste dispositivo.')
+    }
   }
 
   useEffect(() => {
@@ -193,6 +233,9 @@ function PDV() {
         setCatalogoLocalEm(origem === 'local' ? catalogo.updatedAt : null)
         setCacheIndisponivel(!cacheGravado)
         setLoja(catalogo.loja)
+        const contasPixLoja = catalogo.loja.contas_pix ?? []
+        const contaPadrao = contasPixLoja.find(conta => conta.ativo)?.id ?? ''
+        setPixContaId(atual => contasPixLoja.some(conta => conta.id === atual && conta.ativo) ? atual : contaPadrao)
         setCatalogoBaseEm(catalogo.updatedAt)
         setCatalogoScope(`${tenantId}:${usuarioId}`)
 
@@ -410,6 +453,14 @@ function PDV() {
       setErro('A política de estoque desta loja exige validação online.')
       return
     }
+    if (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !contaPixSelecionada) {
+      setErro('Cadastre ou selecione uma conta Pix ativa para esta loja.')
+      return
+    }
+    if (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !pixQr.payload) {
+      setErro(pixQr.erro || 'Não foi possível gerar o QR Code Pix desta venda.')
+      return
+    }
     if (tipoVenda === 'AVISTA' && formaPagamento !== 'DINHEIRO' && !pagamentoConfirmado) {
       setErro('Confirme o recebimento externo antes de registrar o pagamento.')
       return
@@ -453,6 +504,7 @@ function PDV() {
         loja: loja?.nome ?? 'Loja', cliente: clienteSelecionado.nome,
         vendedor: vendedores.find(v => v.id === vendedorId)?.nome ?? '',
         tipo: tipoVenda, pagamento: formaPagamento,
+        pixContaNome: formaPagamento === 'PIX' ? contaPixSelecionada?.nome : undefined,
         prazo: tipoVenda === 'PRAZO' ? prazoDias : null, total,
         itens: itens.map(i => ({
           nome: i.produto.nome, unidade: i.produto.unidade,
@@ -464,6 +516,7 @@ function PDV() {
         p_vendedor_id: vendedorId, p_tipo: tipoVenda,
         p_forma: tipoVenda === 'AVISTA' ? formaPagamento : null,
         p_prazo: tipoVenda === 'PRAZO' ? prazoDias : null,
+        p_pix_conta_id: tipoVenda === 'AVISTA' && formaPagamento === 'PIX' ? pixContaId : null,
         p_itens: itens.map(i => ({ produto_id: i.produto.id, quantidade: i.quantidade, preco: i.preco_unitario })),
       }, recibo)
       setVendaConcluida({ id: venda.id, data: venda.occurredAt, recibo })
@@ -487,6 +540,8 @@ function PDV() {
     setVendaConcluida(null)
     setErro('')
     setFormaPagamento('DINHEIRO')
+    setPixContaId(contasPix.find(conta => conta.ativo)?.id ?? '')
+    setPixTxid(`PDV${crypto.randomUUID().replace(/-/g, '').slice(0, 22)}`)
     setPagamentoConfirmado(false)
     setTipoVenda('AVISTA')
     setPrazoDias(7)
@@ -1048,7 +1103,12 @@ function PDV() {
                           ? 'payment-option payment-option--selected'
                           : 'payment-option'
                       }
-                      onClick={() => setFormaPagamento(forma.value)}
+                      onClick={() => {
+                        setFormaPagamento(forma.value)
+                        if (forma.value === 'PIX' && !pixContaId) {
+                          setPixContaId(contasPix.find(conta => conta.ativo)?.id ?? '')
+                        }
+                      }}
                       type="button"
                     >
                       {formaPagamento === forma.value && <Check size={14} />}
@@ -1056,11 +1116,52 @@ function PDV() {
                     </button>
                   ))}
                 </div>
+                {formaPagamento === 'PIX' && (
+                  <div className="pix-checkout" aria-live="polite">
+                    {contasPix.length ? (
+                      <>
+                        <label htmlFor="pix-account-select">Conta Pix para receber</label>
+                        <select
+                          id="pix-account-select"
+                          required
+                          value={pixContaId}
+                          onChange={event => {
+                            setPixContaId(event.target.value)
+                            setPagamentoConfirmado(false)
+                            setErro('')
+                          }}
+                        >
+                          <option value="" disabled>Selecione uma conta Pix</option>
+                          {contasPix.filter(conta => conta.ativo).map(conta => (
+                            <option key={conta.id} value={conta.id}>
+                              {conta.nome} · {conta.pix_key}
+                            </option>
+                          ))}
+                        </select>
+                        {pixQr.payload && contaPixSelecionada && (
+                          <div className="pix-checkout-qr">
+                            <QRCodeSVG value={pixQr.payload} size={176} level="M" title={`Pix de ${formatarMoeda(total)} para ${contaPixSelecionada.nome}`} />
+                            <div>
+                              <strong>{formatarMoeda(total)}</strong>
+                              <span>{contaPixSelecionada.pix_receiver_name} · {contaPixSelecionada.nome}</span>
+                              <button type="button" onClick={() => void copiarCodigoPix()}>
+                                <Copy size={15} /> Copiar código Pix
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {pixQr.erro && <p className="alert alert--error" role="alert">{pixQr.erro}</p>}
+                      </>
+                    ) : (
+                      <p role="alert">Nenhuma conta Pix ativa encontrada. Cadastre uma em Configurações da loja antes de receber por Pix.</p>
+                    )}
+                  </div>
+                )}
                 {formaPagamento !== 'DINHEIRO' && (
                   <label className="payment-confirmation">
                     <input type="checkbox" checked={pagamentoConfirmado}
                       onChange={event => setPagamentoConfirmado(event.currentTarget.checked)} />
-                    Confirmei o recebimento no terminal ou banco
+                    {formaPagamento === 'PIX' ? 'Confirmei o recebimento na conta Pix selecionada' : 'Confirmei o recebimento no terminal ou banco'}
                   </label>
                 )}
               </div>
@@ -1109,6 +1210,8 @@ function PDV() {
                 itens.length === 0 ||
                 !clienteId ||
                 !vendedorId ||
+                (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !contaPixSelecionada) ||
+                (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !pixQr.payload) ||
                 total <= 0
               }
               onClick={() => void handleFinalizar()}

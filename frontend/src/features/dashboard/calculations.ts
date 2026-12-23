@@ -1,17 +1,31 @@
 import { dataValida, diaDaVenda, diaSeguinte } from '../relatorio-diario/model.ts'
 
 export type Periodo = 'hoje' | '7d' | '30d' | 'semana' | 'mes' | 'ano' | 'personalizado'
-export interface Intervalo { periodo: Periodo; inicio: string; fim: string }
-export interface DashboardExecutivo {
+export interface PeriodRange { periodo: Periodo; inicio: string; fim: string }
+export type Intervalo = PeriodRange
+export interface SalesSeriesPoint { dia: string; total: number }
+export interface FinancialSeriesPoint { dia: string; vendas: number; entradas: number; lucro: number }
+export interface DashboardReceipt {
+  id: string; data: string; valor: number; forma: string; pixDestino: string | null
+  observacao: string | null; clienteId: string; cliente: string
+  vendaReferenciaId: string | null; vendaReferencia: number | null
+  aplicacoes: { vendaId: string; numero: number; valor: number }[]
+}
+export interface DashboardCacheMetadata { source: 'network' | 'cache'; updatedAt: string }
+export interface DashboardSummary {
   faturamento: number; faturamentoAnterior: number; quantidadeVendas: number; quantidadeVendasAnterior: number
   recebidoPeriodo: number; saldoReceber: number; recebiveisVencidos: number; venceHoje: number; proximos7: number
-  devedores: number; contasFornecedores: number; comprasPeriodo: number; clientesCadastrados: number
+  devedores: number; contasFornecedores: number; comprasPeriodo: number; clientesCadastrados: number; clientesAtivos?: number
   estoque: { ativos: number; zerados: number }
-  serieVendas: { dia: string; total: number }[]
+  serieVendas: SalesSeriesPoint[]
+  serieFinanceira: FinancialSeriesPoint[]
   formasPagamento: { forma: string; total: number }[]
+  recebimentos: DashboardReceipt[]
   movimentacoes: { id: string; tipo: 'venda' | 'entrada' | 'recebimento' | 'pagamento'; data: string; nome: string; valor: number }[]
   atualizadoEm: string
 }
+
+export type DashboardExecutivo = DashboardSummary
 
 export function somarDias(dia: string, n: number) {
   const d = new Date(dia + 'T12:00:00Z')
