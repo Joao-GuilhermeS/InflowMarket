@@ -87,10 +87,10 @@ function RomaneioScreen({ id }: { id?: string }) {
     {aviso && <p className="rom-notice rom-no-print" role="status">{aviso}</p>}
     {admin && <div className="rom-actions rom-no-print">
       <button onClick={()=>setModal('devolver')}>Registrar devolução</button>
-      {venda.tipoVenda === 'PRAZO' && venda.valorPago === 0 && venda.saldo === venda.valorTotal && <button onClick={()=>setModal('cancelar')}>Cancelar venda</button>}
+      <button onClick={()=>setModal('cancelar')}>Cancelar venda</button>
     </div>}
     <RomaneioDocument venda={venda}/>
-    {modal === 'cancelar' && <CancelamentoDialog id={id} onClose={()=>setModal(null)} onSaved={()=>salvo('Venda cancelada.')}/>}
+    {modal === 'cancelar' && <CancelamentoDialog venda={venda} onClose={()=>setModal(null)} onSaved={()=>salvo('Venda cancelada. Recebimentos, saldo e estoque foram atualizados.')}/>}
     {modal === 'devolver' && <DevolucaoDialog venda={venda} onClose={()=>setModal(null)} onSaved={()=>salvo('Devolução registrada.')}/>}
   </section>
 }

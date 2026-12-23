@@ -345,7 +345,17 @@ export async function buscarRomaneio(
   }
 }
 
-export async function cancelarVenda(id: string, motivo: string): Promise<void> {
-  const { error } = await supabase.rpc('cancelar_venda', { p_venda_id: id, p_motivo: motivo })
+export async function cancelarVenda(
+  id: string,
+  motivo: string,
+  confirmaEstorno: boolean,
+  confirmaEstoque: boolean,
+): Promise<void> {
+  const { error } = await supabase.rpc('cancelar_venda', {
+    p_venda_id: id,
+    p_motivo: motivo,
+    p_confirma_estorno: confirmaEstorno,
+    p_confirma_estoque: confirmaEstoque,
+  })
   if (error) throw new Error(error.message)
 }
