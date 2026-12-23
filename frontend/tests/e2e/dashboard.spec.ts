@@ -211,6 +211,36 @@ test('permite corrigir recebimento legado à vista sem aplicação persistida', 
   await expect(page.getByRole('status')).toContainText('Correção registrada')
 })
 
+test('abre e corrige pagamento a fornecedor com prévia e motivo', async ({ page }) => {
+  const headers = { 'access-control-allow-origin':'*', 'access-control-allow-headers':'*', 'access-control-allow-methods':'GET,POST,OPTIONS' }
+  const responder = (body: unknown) => ({ contentType:'application/json', headers, body:JSON.stringify(body) })
+  const pagamento = {
+    id:'pf1', entrada_id:'e1', valor:40, tipo:'DINHEIRO', data:'2026-12-21',
+    observacao:'', estornado_em:null, motivo_estorno:null,
+  }
+  await page.route('**/rest/v1/pagamento_fornecedor?*', route => route.fulfill(responder(
+    route.request().headers()['accept']?.includes('vnd.pgrst.object') ? pagamento : [],
+  )))
+  await page.route('**/rest/v1/entrada_mercadoria?*', route => route.fulfill(responder({
+    id:'e1', fornecedor_id:'f1', valor_total:100, data:'2026-12-20T15:00:00Z',
+  })))
+  await page.route('**/rest/v1/fornecedor?*', route => route.fulfill(responder({nome:'Fornecedor Teste'})))
+  await page.route('**/rest/v1/rpc/corrigir_pagamento_fornecedor', route => route.fulfill(responder({id:'pf1'})))
+  await page.goto('/movimentacoes/pagamento-fornecedor/pf1')
+  await expect(page.getByRole('heading',{name:'Pagamento a fornecedor',level:1})).toBeVisible()
+  await expect(page.getByText('Fornecedor Teste',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Corrigir lançamento'}).click()
+  await page.getByLabel('Valor (R$)').fill('30')
+  await expect(page.getByText(/validado contra o saldo da entrada/)).toBeVisible()
+  await page.getByLabel('Motivo da correção').fill('Valor digitado incorretamente')
+  const [request] = await Promise.all([
+    page.waitForRequest(r => r.url().includes('corrigir_pagamento_fornecedor')),
+    page.getByRole('button',{name:'Confirmar correção'}).click(),
+  ])
+  expect(request.postDataJSON()).toMatchObject({p_pagamento:'pf1',p_valor:30,p_tipo:'DINHEIRO'})
+  await expect(page.getByRole('status')).toContainText('Correção registrada')
+})
+
 test('exporta relatório CSV com período ativo', async ({ page }) => {
   const [download] = await Promise.all([
     page.waitForEvent('download'),

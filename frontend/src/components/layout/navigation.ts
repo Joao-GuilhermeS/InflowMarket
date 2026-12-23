@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Activity,
   Package,
   Receipt,
   ShoppingCart,
@@ -28,6 +29,7 @@ export const primaryNavigation: NavigationItem[] = [
 
 export const operationalNavigation: NavigationItem[] = [
   { label: 'Fornecedores', to: '/fornecedores', icon: Truck },
+  { label: 'Movimentações', to: '/movimentacoes', icon: Activity },
 ]
 
 export const systemNavigation: NavigationItem[] = [
