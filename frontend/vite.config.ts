@@ -14,6 +14,7 @@ export default defineConfig(({ command, mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'prompt',
+        injectRegister: null,
         manifest: {
           name: 'InflowMarket',
           short_name: 'InflowMarket',
