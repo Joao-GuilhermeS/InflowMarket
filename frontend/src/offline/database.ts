@@ -152,6 +152,22 @@ export async function reservarVenda(
   })
 }
 
+export async function reservarConciliacao(
+  scope: OfflineScope, id: string, token: string, db = offlineDb,
+): Promise<VendaLocal | undefined> {
+  if (!token) throw new Error('Reserva inválida.')
+  return db.transaction('rw', db.vendas, async () => {
+    const sale = await db.vendas.get(id)
+    if (!sale || sale.tenantId !== scope.tenantId || sale.userId !== scope.userId ||
+        sale.status !== 'conflict' || !sale.lastError?.startsWith('Estoque insuficiente')) return undefined
+    const reserved: VendaLocal = {
+      ...sale, status: 'syncing', leaseToken: token, leaseUntil: Date.now() + 60_000,
+    }
+    await db.vendas.put(reserved)
+    return reserved
+  })
+}
+
 export type ResultadoReserva =
   | { status: 'synced'; serverId: string; confirmedAt: string }
   | { status: 'pending'; nextAttemptAt: number; error: string }

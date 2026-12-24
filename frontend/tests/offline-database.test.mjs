@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import {
   OfflineDatabase, enfileirarVenda, listarVendasLocais, reservarVenda, concluirReserva,
-  salvarRascunho, lerRascunho, tentarVendaNovamente,
+  salvarRascunho, lerRascunho, tentarVendaNovamente, reservarConciliacao,
 } from '../src/offline/database.ts'
 
 let db
@@ -84,4 +84,21 @@ test('moving a draft to the queue removes the draft atomically', async () => {
   await enfileirarVenda(sale(), db)
   assert.equal(await lerRascunho(scope, db), undefined)
   assert.equal((await listarVendasLocais(scope, db))[0].status, 'pending')
+})
+
+test('conciliation reserves only an own stock conflict and preserves its original key', async () => {
+  await enfileirarVenda(sale(), db)
+  assert.equal(await reservarConciliacao(scope, 'venda-1', 'a', db), undefined)
+  await reservarVenda(scope, 'sync', 100, 10, db)
+  await concluirReserva('venda-1', 'sync', { status: 'conflict', error: 'Estoque insuficiente para o produto' }, db)
+  assert.equal(await reservarConciliacao({ ...scope, userId: 'outro' }, 'venda-1', 'a', db), undefined)
+  const claims = await Promise.all([
+    reservarConciliacao(scope, 'venda-1', 'a', db),
+    reservarConciliacao(scope, 'venda-1', 'b', db),
+  ])
+  assert.equal(claims.filter(Boolean).length, 1)
+  const claim = claims.find(Boolean)
+  assert.equal(claim.payload.p_chave, 'venda-1')
+  await concluirReserva(claim.id, claim.leaseToken, { status: 'conflict', error: claim.lastError }, db)
+  assert.equal((await listarVendasLocais(scope, db))[0].status, 'conflict')
 })

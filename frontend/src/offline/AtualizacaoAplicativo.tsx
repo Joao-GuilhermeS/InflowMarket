@@ -19,10 +19,29 @@ function assinar(ouvinte: () => void) {
 
 const obterEstado = () => estado
 
+function acompanharAtualizacoes(registro: ServiceWorkerRegistration) {
+  let ultimaVerificacao = 0
+  const verificar = () => {
+    if (!navigator.onLine || document.visibilityState !== 'visible' ||
+        registro.installing || registro.waiting || Date.now() - ultimaVerificacao < 60_000) return
+    ultimaVerificacao = Date.now()
+    // A verificação não recarrega a página nem interrompe uma venda.
+    void registro.update().catch(() => { /* Tentar novamente ao retornar ao app. */ })
+  }
+  document.addEventListener('visibilitychange', verificar)
+  window.addEventListener('pageshow', verificar)
+  window.addEventListener('online', verificar)
+  window.setInterval(verificar, 15 * 60_000)
+  verificar()
+}
+
 // Uma única inscrição por página, inclusive com StrictMode.
 const atualizar = import.meta.env.PROD && 'serviceWorker' in navigator
   ? registerSW({
     immediate: true,
+    onRegisteredSW: (_url, registro) => {
+      if (registro) acompanharAtualizacoes(registro)
+    },
     onNeedRefresh: () => alterarEstado('aguardando'),
     onNeedReload: () => {
       if (aplicando) window.location.reload()

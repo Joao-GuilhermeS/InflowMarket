@@ -4,6 +4,11 @@
 .offline-queue ul { display: grid; gap: 8px; }
 .offline-queue li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .offline-queue button { text-decoration: underline; }
+.offline-queue form { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid #94a3b8; border-radius: 8px; }
+.offline-queue form textarea { display: block; width: 100%; min-height: 80px; padding: 8px; border: 1px solid #94a3b8; border-radius: 6px; }
+.offline-queue form input[type="checkbox"] { margin-right: 8px; }
+.offline-queue form button { justify-self: start; }
+.offline-queue form button:disabled { opacity: .55; cursor: not-allowed; }
 .payment-confirmation { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 @media print {
   body * { visibility: hidden !important; }

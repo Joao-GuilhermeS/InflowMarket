@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import {
-  concluirReserva, reservarVenda, type OfflineScope, type VendaLocal,
+  concluirReserva, reservarVenda, reservarConciliacao, type OfflineScope, type VendaLocal,
 } from './database'
 
 export const filaAlterada = 'inflowmarket-fila-alterada'
@@ -31,6 +31,33 @@ async function enviar(sale: VendaLocal) {
     p_ocorrida_em: sale.occurredAt,
     p_operador_id: sale.userId,
   }).abortSignal(AbortSignal.timeout(20_000))
+}
+
+export async function conciliarVendaLocal(scope: OfflineScope, id: string, motivo: string): Promise<void> {
+  if (!navigator.onLine) throw new Error('Conecte-se à internet para conciliar.')
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Entre novamente para conciliar.')
+  const token = crypto.randomUUID()
+  const sale = await reservarConciliacao(scope, id, token)
+  if (!sale) throw new Error('Esta venda não está disponível para conciliação.')
+  try {
+    const { data, error } = await supabase.rpc('conciliar_venda_offline', {
+      ...sale.payload,
+      p_terminal_id: sale.terminalId,
+      p_ocorrida_em: sale.occurredAt,
+      p_operador_id: sale.userId,
+      p_motivo: motivo.trim(),
+      p_entrega_confirmada: true,
+    }).abortSignal(AbortSignal.timeout(20_000))
+    if (error || typeof data !== 'string') throw new Error(error?.message ?? 'Resposta inválida do servidor.')
+    await concluirReserva(id, token, { status: 'synced', serverId: data, confirmedAt: new Date().toISOString() })
+  } catch (error) {
+    // Preserve the original conflict and key for a safe retry after an uncertain response.
+    await concluirReserva(id, token, { status: 'conflict', error: sale.lastError ?? 'Estoque insuficiente.' })
+    throw error
+  } finally {
+    window.dispatchEvent(new Event(filaAlterada))
+  }
 }
 
 export async function sincronizarFila(scope: OfflineScope, authUserId: string): Promise<void> {

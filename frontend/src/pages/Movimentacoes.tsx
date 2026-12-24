@@ -22,6 +22,7 @@ const nomes: Record<TipoMovimentacao, string> = {
   'estorno-fornecedor': 'Estorno de pagamento a fornecedor',
   devolucao: 'Devolução',
   cancelamento: 'Cancelamento',
+  'cancelamento-entrada': 'Cancelamento de entrada',
   correcao: 'Correção',
 }
 
