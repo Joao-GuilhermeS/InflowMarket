@@ -25,7 +25,8 @@ export function terminalAtual(): string {
 }
 
 async function enviar(sale: VendaLocal) {
-  return await supabase.rpc('registrar_venda_offline', {
+  const composta = Boolean(sale.payload.p_pagamentos?.length)
+  return await supabase.rpc(composta ? 'registrar_venda_composta_offline' : 'registrar_venda_offline', {
     ...sale.payload,
     p_terminal_id: sale.terminalId,
     p_ocorrida_em: sale.occurredAt,
@@ -41,7 +42,8 @@ export async function conciliarVendaLocal(scope: OfflineScope, id: string, motiv
   const sale = await reservarConciliacao(scope, id, token)
   if (!sale) throw new Error('Esta venda não está disponível para conciliação.')
   try {
-    const { data, error } = await supabase.rpc('conciliar_venda_offline', {
+    const composta = Boolean(sale.payload.p_pagamentos?.length)
+    const { data, error } = await supabase.rpc(composta ? 'conciliar_venda_composta_offline' : 'conciliar_venda_offline', {
       ...sale.payload,
       p_terminal_id: sale.terminalId,
       p_ocorrida_em: sale.occurredAt,

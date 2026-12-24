@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Package, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { podeGerenciarAdministracao } from '../auth/permissions'
 import {
@@ -8,12 +8,15 @@ import {
   criarProduto,
   excluirProduto,
   listarProdutos,
+  registrarAjusteEstoque,
 } from '../services/ProdutoService'
 import type {
+  AjusteEstoqueInput,
   CriarProduto,
   Produto,
 } from '../services/ProdutoService'
 import { ProdutoFormDialog } from '../components/produtos/produto-form-dialog'
+import { AjustarEstoqueDialog } from '../components/produtos/ajustar-estoque-dialog'
 import { StockIndicator } from '../components/produtos/stock-indicator'
 import { PoliticaEstoque } from '../components/produtos/PoliticaEstoque'
 
@@ -35,12 +38,15 @@ function Produtos() {
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [erroAjuste, setErroAjuste] = useState('')
   const [erroCarregamento, setErroCarregamento] = useState('')
   const [termoBusca, setTermoBusca] = useState('')
   const [statusFiltro, setStatusFiltro] = useState<StatusFiltro>('todos')
   const [estoqueFiltro, setEstoqueFiltro] = useState<EstoqueFiltro>(params.get('estoque') === 'zerados' ? 'zerados' : 'todos')
   const [dialogoAberto, setDialogoAberto] = useState(false)
   const [produtoEditando, setProdutoEditando] = useState<Produto | null>(null)
+  const [produtoAjustando, setProdutoAjustando] = useState<Produto | null>(null)
+  const [salvandoAjuste, setSalvandoAjuste] = useState(false)
   const [recarregar, setRecarregar] = useState(0)
 
   useEffect(() => {
@@ -102,6 +108,33 @@ function Produtos() {
     setErro('')
     setProdutoEditando(produto)
     setDialogoAberto(true)
+  }
+
+  function abrirAjuste(produto: Produto) {
+    if (!podeEditar) return
+    setErroAjuste('')
+    setProdutoAjustando(produto)
+  }
+
+  async function salvarAjuste(dados: Omit<AjusteEstoqueInput, 'produtoId'>) {
+    if (!produtoAjustando) return
+
+    try {
+      setErroAjuste('')
+      setSalvandoAjuste(true)
+      await registrarAjusteEstoque({ ...dados, produtoId: produtoAjustando.id })
+      setProdutoAjustando(null)
+      setCarregando(true)
+      setRecarregar((valor) => valor + 1)
+    } catch (error) {
+      setErroAjuste(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível registrar o ajuste de estoque.',
+      )
+    } finally {
+      setSalvandoAjuste(false)
+    }
   }
 
   async function salvarProduto(dados: Omit<CriarProduto, 'tenant_id'>) {
@@ -352,6 +385,15 @@ function Produtos() {
                     <td className="px-4 py-3">
                       {podeEditar && <div className="flex justify-end gap-1">
                         <button
+                          aria-label={`Ajustar estoque de ${produto.nome}`}
+                          className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => abrirAjuste(produto)}
+                          title="Ajustar estoque"
+                          type="button"
+                        >
+                          <ArrowLeftRight aria-hidden="true" className="size-4" />
+                        </button>
+                        <button
                           aria-label={`Editar ${produto.nome}`}
                           className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           onClick={() => abrirEdicao(produto)}
@@ -396,6 +438,19 @@ function Produtos() {
           onSubmit={salvarProduto}
           produto={produtoEditando}
           salvando={salvando}
+        />
+      )}
+      {produtoAjustando && (
+        <AjustarEstoqueDialog
+          erro={erroAjuste}
+          onClose={() => {
+            if (salvandoAjuste) return
+            setProdutoAjustando(null)
+            setErroAjuste('')
+          }}
+          onSubmit={salvarAjuste}
+          produto={produtoAjustando}
+          salvando={salvandoAjuste}
         />
       )}
     </section>

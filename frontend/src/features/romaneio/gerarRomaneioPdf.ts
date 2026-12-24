@@ -40,7 +40,7 @@ export async function gerarRomaneioPdf(venda: RomaneioVenda): Promise<File> {
   y = (pdf as typeof pdf & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8
   let pix: string | undefined
   try {
-    if (venda.pixKey && venda.pixName && venda.pixCity) pix = generatePixPayload({ pixKey: venda.pixKey, receiverName: venda.pixName, city: venda.pixCity, amount: venda.valorTotal, txid: 'PED' + String(venda.numeroVenda).padStart(6, '0') })
+    if (venda.formaPagamento !== 'COMPOSTO' && venda.pixKey && venda.pixName && venda.pixCity) pix = generatePixPayload({ pixKey: venda.pixKey, receiverName: venda.pixName, city: venda.pixCity, amount: venda.valorTotal, txid: 'PED' + String(venda.numeroVenda).padStart(6, '0') })
   } catch { /* Dados PIX incompletos */ }
   if (y + 32 > pdf.internal.pageSize.getHeight() - 8) { pdf.addPage(); y = 12 }
   pdf.setFontSize(9).setFont('helvetica', 'normal').text('Obrigado pela preferência. Documento sem valor fiscal.', 8, y)
@@ -49,6 +49,8 @@ export async function gerarRomaneioPdf(venda: RomaneioVenda): Promise<File> {
     const imagem = await qrcode.toDataURL(pix, { width: 180, margin: 2 })
     pdf.text('Pague com PIX', 8, y + 6)
     pdf.addImage(imagem, 'PNG', 8, y + 8, 22, 22)
+  } else if (venda.formaPagamento === 'COMPOSTO') {
+    pdf.text('Pagamento composto; consulte as movimentações para ver o detalhamento.', 8, y + 6)
   }
   return new File([pdf.output('blob')], `romaneio-${codigoRomaneio(venda)}.pdf`, { type: 'application/pdf' })
 }
