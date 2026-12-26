@@ -449,10 +449,17 @@ function PDV() {
   }
 
   function handleQuantidade(item: ItemCarrinho, valor: string) {
-    const quantidade = Number(valor.replace(',', '.'))
-    setAlvoRapido({ item, campo: 'quantidade', texto: valor })
-    if (Number.isFinite(quantidade) && quantidade > 0) {
+    const limpo = valor.trim()
+    setAlvoRapido({ item, campo: 'quantidade', texto: limpo })
+    if (limpo === '') return
+    if (!/^\d+$/.test(limpo)) {
+      setAviso('Informe apenas quantidades inteiras (sem vírgula ou ponto).')
+      return
+    }
+    const quantidade = Number(limpo)
+    if (Number.isInteger(quantidade) && quantidade >= 1) {
       definirQuantidade(item.produto.id, quantidade)
+      setAviso('')
     }
   }
 
@@ -466,6 +473,7 @@ function PDV() {
 
   function handleTecladoRapido(tecla: string) {
     if (!alvoRapido) return
+    if (alvoRapido.campo === 'quantidade' && tecla === ',') return
 
     const texto =
       tecla === 'apagar'
@@ -480,8 +488,10 @@ function PDV() {
     const valor = Number(texto.replace(',', '.'))
     if (!Number.isFinite(valor)) return
 
-    if (alvoRapido.campo === 'quantidade' && valor > 0) {
-      definirQuantidade(alvoRapido.item.produto.id, valor)
+    if (alvoRapido.campo === 'quantidade') {
+      if (Number.isInteger(valor) && valor >= 1) {
+        definirQuantidade(alvoRapido.item.produto.id, valor)
+      }
     } else if (alvoRapido.campo === 'preco_unitario' && valor >= 0) {
       definirPreco(alvoRapido.item.produto.id, valor)
     }
@@ -540,8 +550,8 @@ function PDV() {
       return
     }
 
-    if (itens.some((item) => item.quantidade <= 0)) {
-      setErro('Informe uma quantidade válida para cada produto.')
+    if (itens.some((item) => !Number.isInteger(item.quantidade) || item.quantidade <= 0)) {
+      setErro('Informe uma quantidade inteira maior que zero para cada produto.')
       return
     }
 
@@ -969,17 +979,7 @@ function PDV() {
                                   onClick={() =>
                                     definirQuantidade(
                                       item.produto.id,
-                                      Math.max(
-                                        0.001,
-                                        Number(
-                                          (
-                                            item.quantidade -
-                                            (item.produto.unidade === 'UN'
-                                              ? 1
-                                              : 0.25)
-                                          ).toFixed(3),
-                                        ),
-                                      ),
+                                      Math.max(1, Math.floor(item.quantidade) - 1),
                                     )
                                   }
                                   type="button"
@@ -988,7 +988,7 @@ function PDV() {
                                 </button>
                                 <input
                                   aria-label={`Quantidade de ${item.produto.nome}`}
-                                  inputMode="decimal"
+                                  inputMode="numeric"
                                   onChange={(event) =>
                                     handleQuantidade(
                                       item,
@@ -999,12 +999,17 @@ function PDV() {
                                     setAlvoRapido({
                                       item,
                                       campo: 'quantidade',
-                                      texto: String(item.quantidade),
+                                      texto: String(Math.trunc(item.quantidade)),
                                     })
                                   }
+                                  onKeyDown={(event) => {
+                                    if (['.', ',', 'e', 'E', '+', '-'].includes(event.key)) {
+                                      event.preventDefault()
+                                    }
+                                  }}
                                   type="number"
-                                  min="0.001"
-                                  step={item.produto.unidade === 'UN' ? 1 : 0.001}
+                                  min="1"
+                                  step={1}
                                   value={item.quantidade}
                                 />
                                 <button
@@ -1012,14 +1017,7 @@ function PDV() {
                                   onClick={() =>
                                     definirQuantidade(
                                       item.produto.id,
-                                      Number(
-                                        (
-                                          item.quantidade +
-                                          (item.produto.unidade === 'UN'
-                                            ? 1
-                                            : 0.25)
-                                        ).toFixed(3),
-                                      ),
+                                      Math.trunc(item.quantidade) + 1,
                                     )
                                   }
                                   type="button"
@@ -1091,6 +1089,7 @@ function PDV() {
                       (tecla) => (
                         <button
                           key={tecla}
+                          disabled={tecla === ',' && alvoRapido?.campo === 'quantidade'}
                           onClick={() => handleTecladoRapido(tecla)}
                           onMouseDown={(event) => event.preventDefault()}
                           type="button"

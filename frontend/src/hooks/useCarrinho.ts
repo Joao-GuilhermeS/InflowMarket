@@ -35,7 +35,7 @@ export function useCarrinho() {
 
   const definirQuantidade = useCallback(
     (produtoId: string, quantidade: number) => {
-      if (!Number.isFinite(quantidade) || quantidade <= 0) return
+      if (!Number.isInteger(quantidade) || quantidade <= 0) return
 
       setItens((atuais) =>
         atuais.map((item) =>
