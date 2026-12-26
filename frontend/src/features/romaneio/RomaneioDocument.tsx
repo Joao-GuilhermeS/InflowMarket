@@ -5,7 +5,7 @@ const dinheiro = (n: number) => new Intl.NumberFormat('pt-BR',{style:'currency',
 const qtd = (n: number) => n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:3})
 export function RomaneioDocument({venda}: {venda: RomaneioVenda}) {
   let pix = ''
-  try { if (venda.pixKey && venda.pixName && venda.pixCity) pix=generatePixPayload({pixKey:venda.pixKey,receiverName:venda.pixName,city:venda.pixCity,amount:venda.valorTotal,txid:'PED'+String(venda.numeroVenda).padStart(6,'0')}) } catch { /* Dados incompletos */ }
+  try { if (venda.formaPagamento !== 'COMPOSTO' && venda.pixKey && venda.pixName && venda.pixCity) pix=generatePixPayload({pixKey:venda.pixKey,receiverName:venda.pixName,city:venda.pixCity,amount:venda.valorTotal,txid:'PED'+String(venda.numeroVenda).padStart(6,'0')}) } catch { /* Dados incompletos */ }
   const quantidade = venda.itens.reduce((s,i)=>s+i.quantidade,0)
   return <article className="rom-document w-[210mm] max-w-full bg-white text-slate-900">
     <header className="rom-print-header">
@@ -18,7 +18,10 @@ export function RomaneioDocument({venda}: {venda: RomaneioVenda}) {
     <tbody>{venda.itens.map(i=><tr key={i.id}><td>{i.produtoCodigo || i.produtoId.slice(0,8)}</td><td>{i.produto}</td><td className="rom-center">{i.unidade}</td><td>{qtd(i.quantidade)}</td><td>{dinheiro(i.precoUnitario)}</td><td><strong>{dinheiro(i.valorTotal)}</strong></td></tr>)}
     </tbody><tfoot><tr><td colSpan={3}>TOTAL BRUTO</td><td>{qtd(quantidade)}</td><td></td><td>{dinheiro(venda.valorTotal)}</td></tr></tfoot></table></div></section>
     <footer className="rom-print-footer"><div className="rom-notes"><strong>Observações:</strong><p>Obrigado pela preferência. Documento sem valor fiscal.</p></div>
-    <div className="rom-pix"><strong>Pague com PIX</strong>{pix ? <><QRCodeSVG value={pix} size={96} level="M"/><button className="rom-no-print" onClick={()=>void navigator.clipboard.writeText(pix)}>Copiar PIX</button></> : <small>PIX indisponível</small>}</div>
+    <div className="rom-pix">{venda.formaPagamento === 'COMPOSTO'
+      ? <><strong>Pagamento composto</strong><small>Consulte as movimentações para ver o detalhamento.</small></>
+      : <><strong>Pague com PIX</strong>{pix ? <><QRCodeSVG value={pix} size={96} level="M"/><button className="rom-no-print" onClick={()=>void navigator.clipboard.writeText(pix)}>Copiar PIX</button></> : <small>PIX indisponível</small>}</>}
+    </div>
     <div className="rom-net bg-sky-50"><strong>LÍQUIDO:</strong><b>{dinheiro(venda.valorTotal)}</b></div></footer>
   </article>
 }

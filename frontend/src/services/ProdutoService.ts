@@ -19,6 +19,15 @@ export interface CriarProduto {
   ativo?: boolean
 }
 
+export type DirecaoAjusteEstoque = 'BAIXA' | 'ACRESCIMO'
+
+export interface AjusteEstoqueInput {
+  produtoId: string
+  quantidade: number
+  direcao: DirecaoAjusteEstoque
+  motivo: string
+}
+
 export async function listarProdutos(): Promise<Produto[]> {
   const { data, error } = await supabase
     .from('produto')
@@ -70,6 +79,21 @@ export async function atualizarProduto(
   }
 
   return data
+}
+
+export async function registrarAjusteEstoque(
+  ajuste: AjusteEstoqueInput,
+): Promise<void> {
+  const { error } = await supabase.rpc('registrar_ajuste_estoque', {
+    p_produto_id: ajuste.produtoId,
+    p_quantidade: ajuste.quantidade,
+    p_direcao: ajuste.direcao,
+    p_motivo: ajuste.motivo,
+  })
+
+  if (error) {
+    throw new Error(error.message)
+  }
 }
 
 export async function excluirProduto(id: string): Promise<void> {

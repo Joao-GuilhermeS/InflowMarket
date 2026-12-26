@@ -87,7 +87,7 @@ export interface RomaneioVenda {
   clienteEndereco: string | null
   vendedor: string
   tipoVenda: 'AVISTA' | 'PRAZO'
-  formaPagamento: 'DINHEIRO' | 'CARTAO' | 'PIX' | null
+  formaPagamento: 'DINHEIRO' | 'CARTAO' | 'PIX' | 'COMPOSTO' | null
   prazoDias: number | null
   dataVencimento: string | null
   valorTotal: number

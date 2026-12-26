@@ -9,21 +9,26 @@ import {
   Search,
 } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
+import { podeGerenciarAdministracao } from '../auth/permissions'
 import {
   adicionarItemEntrada,
   criarEntrada,
   finalizarEntrada,
   listarEntradas,
   listarItensEntrada,
+  listarReposicoesPendentes,
 } from '../services/EntradaService'
 import type {
   EntradaMercadoria,
   ItemEntrada,
+  ReposicaoPendenteEntrada,
+  ResultadoCancelamentoEntrada,
 } from '../services/EntradaService'
 import { listarFornecedores } from '../services/FornecedorService'
 import type { Fornecedor } from '../services/FornecedorService'
 import { listarProdutos } from '../services/ProdutoService'
 import type { Produto } from '../services/ProdutoService'
+import { CancelarEntradaDialog } from '../features/fornecedores/CancelarEntradaDialog'
 
 interface ItemVisual {
   produto_id: string
@@ -87,12 +92,15 @@ interface EntradasProps {
 
 function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinalizada, onRetomar, onVerConta }: EntradasProps) {
   const { usuario } = useAuth()
+  const podeCancelarEntrada = podeGerenciarAdministracao(usuario?.perfil ?? null)
   const [entradas, setEntradas] = useState<EntradaMercadoria[]>([])
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([])
   const [produtos, setProdutos] = useState<Produto[]>([])
   const [entradaAtual, setEntradaAtual] =
     useState<EntradaMercadoria | null>(null)
   const [itens, setItens] = useState<ItemEntrada[]>([])
+  const [reposicoesPendentes, setReposicoesPendentes] = useState<ReposicaoPendenteEntrada[]>([])
+  const [entradaCancelando, setEntradaCancelando] = useState<EntradaMercadoria | null>(null)
   const [itemForm, setItemForm] = useState<ItemVisual>({
     produto_id: '',
     quantidade: '',
@@ -103,6 +111,7 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
   const [carregando, setCarregando] = useState(true)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
   const [erroCarregamento, setErroCarregamento] = useState('')
   const [busca, setBusca] = useState('')
   const [filtroStatus, setFiltroStatus] =
@@ -115,11 +124,14 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
 
     async function carregarDados() {
       try {
-        const [entradasData, fornecedoresData, produtosData] =
+        const [entradasData, fornecedoresData, produtosData, reposicoesData] =
           await Promise.all([
             listarEntradas(),
             listarFornecedores(),
             listarProdutos(),
+            modo === 'criacao' && usuario?.tenant_id
+              ? listarReposicoesPendentes(usuario.tenant_id)
+              : Promise.resolve([]),
           ])
 
         const entradaParaRetomar = entradaIdInicial
@@ -137,6 +149,7 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
         setEntradas(entradasData)
         setFornecedores(fornecedoresData)
         setProdutos(produtosData)
+        setReposicoesPendentes(reposicoesData)
         setErroCarregamento('')
       } catch (error) {
         if (!ativo) return
@@ -155,7 +168,7 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
     return () => {
       ativo = false
     }
-  }, [recarregar, entradaIdInicial])
+  }, [recarregar, entradaIdInicial, modo, usuario?.tenant_id])
 
   const nomePorFornecedor = useMemo(
     () =>
@@ -167,6 +180,23 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
   const nomePorProduto = useMemo(
     () => new Map(produtos.map((produto) => [produto.id, produto.nome])),
     [produtos],
+  )
+  const reposicaoPorProduto = useMemo(() => {
+    const quantidades = new Map<string, number>()
+    for (const pendencia of reposicoesPendentes) {
+      const restante = Math.max(0, pendencia.quantidade_reposicao - pendencia.quantidade_atendida)
+      if (restante > 0) {
+        quantidades.set(pendencia.produto_id, (quantidades.get(pendencia.produto_id) ?? 0) + restante)
+      }
+    }
+    return quantidades
+  }, [reposicoesPendentes])
+  const produtosComReposicaoPendente = useMemo(
+    () => [...reposicaoPorProduto].flatMap(([produtoId, quantidade]) => {
+      const produto = produtos.find(item => item.id === produtoId)
+      return produto ? [{ produtoId, quantidade, produto: produto.nome, unidade: produto.unidade }] : []
+    }),
+    [produtos, reposicaoPorProduto],
   )
 
   const entradasFiltradas = useMemo(() => {
@@ -342,9 +372,35 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
     return nomePorProduto.get(produtoId) ?? 'Produto indisponível'
   }
 
+  function concluirCancelamento(resultado: ResultadoCancelamentoEntrada) {
+    const pendencias = new Map<string, { produto: string; unidade: string; quantidade: number }>()
+    for (const item of resultado.itens) {
+      if (item.quantidade_pendente <= 0) continue
+      const atual = pendencias.get(item.produto_id)
+      pendencias.set(item.produto_id, {
+        produto: item.produto,
+        unidade: item.unidade,
+        quantidade: (atual?.quantidade ?? 0) + item.quantidade_pendente,
+      })
+    }
+    const textoReposicao = [...pendencias.values()]
+      .map(item => `${quantidadeFormatada.format(item.quantidade)} ${item.unidade} de ${item.produto}`)
+      .join(', ')
+    const textoEstorno = resultado.valor_estornado > 0
+      ? ` Pagamentos ao fornecedor estornados: ${moeda.format(resultado.valor_estornado)}.`
+      : ''
+    setEntradaCancelando(null)
+    setAviso(`Entrada cancelada.${textoEstorno}${textoReposicao
+      ? ` Mínimo recomendado na próxima entrada: ${textoReposicao}.`
+      : ' Não ficou reposição pendente.'}`)
+    setCarregando(true)
+    setRecarregar(valor => valor + 1)
+  }
+
   return (
     <section className="flex flex-col gap-6">
 
+      {aviso && <p className="rounded-lg border border-success/30 bg-success-soft p-3 text-sm text-success-foreground" role="status">{aviso}</p>}
       {mensagemErro && (
         <div
           className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between"
@@ -446,6 +502,18 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
             </div>
           </div>
 
+          {produtosComReposicaoPendente.length > 0 && <aside className="mx-5 mt-5 rounded-lg border border-warning/30 bg-warning-soft p-4 text-sm sm:mx-6">
+            <h3 className="font-semibold text-warning-foreground">Reposição pendente de cancelamentos</h3>
+            <ul className="mt-2 space-y-1 text-warning-foreground">
+              {produtosComReposicaoPendente.map(item => <li key={item.produtoId}>
+                {item.produto}: mínimo recomendado de {quantidadeFormatada.format(item.quantidade)} {item.unidade}
+              </li>)}
+            </ul>
+            <p className="mt-2 text-xs text-warning-foreground/90">
+              A quantidade recebida nesta entrada será abatida da pendência; se for parcial, o restante continuará indicado.
+            </p>
+          </aside>}
+
           <div className="grid gap-6 p-5 sm:p-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
             <form
               className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4"
@@ -481,6 +549,9 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
                       </option>
                     ))}
                 </select>
+                {(reposicaoPorProduto.get(itemForm.produto_id) ?? 0) > 0 && <p className="rounded-md bg-warning-soft p-2 text-xs text-warning-foreground" role="status">
+                    Reposição pendente: mínimo recomendado de {quantidadeFormatada.format(reposicaoPorProduto.get(itemForm.produto_id) ?? 0)} {produtos.find(produto => produto.id === itemForm.produto_id)?.unidade ?? ''} nesta entrada.
+                </p>}
               </label>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -725,8 +796,13 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
                         {moeda.format(entrada.valor_total)}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {entrada.status === 'ABERTA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar</button>}
-                        {entrada.status === 'FINALIZADA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>}
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {entrada.status === 'ABERTA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar</button>}
+                          {entrada.status === 'FINALIZADA' && <>
+                            <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>
+                            {podeCancelarEntrada && <button className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive hover:bg-destructive/5 focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setAviso(''); setEntradaCancelando(entrada) }} type="button">Cancelar entrada</button>}
+                          </>}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -765,8 +841,13 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
                       {moeda.format(entrada.valor_total)}
                     </span>
                   </div>
-                  {entrada.status === 'ABERTA' && <button className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar entrada</button>}
-                  {entrada.status === 'FINALIZADA' && <button className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {entrada.status === 'ABERTA' && <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onRetomar(entrada)} type="button">Retomar entrada</button>}
+                    {entrada.status === 'FINALIZADA' && <>
+                      <button className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => onVerConta(entrada)} type="button">Ver débito</button>
+                      {podeCancelarEntrada && <button className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive hover:bg-destructive/5 focus-visible:ring-2 focus-visible:ring-ring" onClick={() => { setAviso(''); setEntradaCancelando(entrada) }} type="button">Cancelar entrada</button>}
+                    </>}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -821,6 +902,12 @@ function Entradas({ modo, fornecedorIdInicial = '', entradaIdInicial, onFinaliza
           </>
         )}
       </section>}
+      {entradaCancelando && <CancelarEntradaDialog
+        entradaId={entradaCancelando.id}
+        fornecedor={obterNomeFornecedor(entradaCancelando.fornecedor_id)}
+        onClose={() => setEntradaCancelando(null)}
+        onSaved={concluirCancelamento}
+      />}
     </section>
   )
 }

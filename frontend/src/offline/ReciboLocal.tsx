@@ -6,6 +6,7 @@ export type DadosReciboLocal = {
   vendedor: string
   tipo: 'AVISTA' | 'PRAZO'
   pagamento: string
+  pagamentos?: { forma: string; valor: number }[]
   pixContaNome?: string
   prazo: number | null
   total: number
@@ -31,7 +32,11 @@ export function ReciboLocal({ id, data, recibo }: { id: string; data: string; re
         </tr>)}</tbody>
       </table>
       <p><strong>Total {moeda(recibo.total)}</strong></p>
-      <p>{recibo.tipo === 'PRAZO' ? `A prazo · ${recibo.prazo} dias` : `À vista · ${recibo.pagamento}${recibo.pixContaNome ? ` · ${recibo.pixContaNome}` : ''}`}</p>
+      <p>{recibo.tipo === 'PRAZO'
+        ? `A prazo · ${recibo.prazo} dias`
+        : recibo.pagamentos?.length
+          ? `À vista · ${recibo.pagamentos.map(item => `${item.forma} ${moeda(item.valor)}`).join(' + ')}${recibo.pixContaNome ? ` · ${recibo.pixContaNome}` : ''}`
+          : `À vista · ${recibo.pagamento}${recibo.pixContaNome ? ` · ${recibo.pixContaNome}` : ''}`}</p>
       <p>Comprovante operacional sem validade fiscal.</p>
     </article>
   )

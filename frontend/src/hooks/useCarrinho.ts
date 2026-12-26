@@ -67,15 +67,12 @@ export function useCarrinho() {
   const limpar = useCallback(() => setItens([]), [])
 
   const total = useMemo(
-    () =>
-      Number(
-        itens
-          .reduce(
-            (soma, item) => soma + item.quantidade * item.preco_unitario,
-            0,
-          )
-          .toFixed(2),
-      ),
+    () => Number((
+      itens.reduce(
+        (soma, item) => soma + Math.round(item.quantidade * item.preco_unitario * 100),
+        0,
+      ) / 100
+    ).toFixed(2)),
     [itens],
   )
 

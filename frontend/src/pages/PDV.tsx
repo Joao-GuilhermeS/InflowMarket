@@ -29,7 +29,7 @@ import type { Produto } from '../services/ProdutoService'
 import { carregarCatalogoPDV } from '../offline/catalogService'
 import type { LojaLocal } from '../offline/catalog'
 import { useRascunhoPDV } from '../offline/useRascunhoPDV'
-import { offlineDb } from '../offline/database'
+import { offlineDb, type VendaLocalPayload } from '../offline/database'
 import { filaAlterada } from '../offline/sync'
 import { ReciboLocal, type DadosReciboLocal } from '../offline/ReciboLocal'
 import { FilaLocal } from '../offline/FilaLocal'
@@ -41,6 +41,7 @@ import type { Vendedor } from '../services/VendaService'
 import { generatePixPayload } from '../utils/pix'
 
 type FormaPagamento = 'DINHEIRO' | 'CARTAO' | 'PIX'
+type ValoresPagamentoComposto = Record<FormaPagamento, string>
 type CampoRapido = 'quantidade' | 'preco_unitario'
 
 const formasPagamento: { value: FormaPagamento; label: string }[] = [
@@ -56,6 +57,14 @@ const moeda = new Intl.NumberFormat('pt-BR', {
 
 function formatarMoeda(valor: number) {
   return moeda.format(valor)
+}
+
+function lerCentavos(valor: string): number | null {
+  if (!valor.trim()) return null
+  const numero = Number(valor.replace(',', '.'))
+  if (!Number.isFinite(numero) || numero < 0) return null
+  const centavos = Math.round(numero * 100)
+  return Math.abs(numero * 100 - centavos) < 0.000001 ? centavos : null
 }
 
 function normalizarTexto(valor: string) {
@@ -102,6 +111,11 @@ function PDV() {
   const [tipoVenda, setTipoVenda] = useState<'AVISTA' | 'PRAZO'>('AVISTA')
   const [formaPagamento, setFormaPagamento] =
     useState<FormaPagamento>('DINHEIRO')
+  const [pagamentoComposto, setPagamentoComposto] = useState(false)
+  const [formasPagamentoCompostas, setFormasPagamentoCompostas] =
+    useState<FormaPagamento[]>(['DINHEIRO'])
+  const [valoresPagamentoCompostos, setValoresPagamentoCompostos] =
+    useState<ValoresPagamentoComposto>({ DINHEIRO: '', CARTAO: '', PIX: '' })
   const [pixContaId, setPixContaId] = useState('')
   const [pixTxid, setPixTxid] = useState(() => `PDV${crypto.randomUUID().replace(/-/g, '').slice(0, 22)}`)
   const [prazoDias, setPrazoDias] = useState(7)
@@ -128,15 +142,22 @@ function PDV() {
   const usuarioId = usuario?.id
   const contasPix = loja?.contas_pix ?? []
   const contaPixSelecionada = contasPix.find(conta => conta.id === pixContaId)
+  const pixEmComposto = pagamentoComposto && formasPagamentoCompostas.includes('PIX')
+  const valorPixCentavos = lerCentavos(valoresPagamentoCompostos.PIX) ?? 0
+  const valorPix = pixEmComposto ? valorPixCentavos / 100 : total
   const pixQr = useMemo(() => {
-    if (formaPagamento !== 'PIX' || !contaPixSelecionada || total <= 0) return { payload: '', erro: '' }
+    const pixAtivo = pagamentoComposto
+      ? formasPagamentoCompostas.includes('PIX')
+      : formaPagamento === 'PIX'
+    const valor = pagamentoComposto ? valorPix : total
+    if (!pixAtivo || !contaPixSelecionada || valor <= 0) return { payload: '', erro: '' }
     try {
       return {
         payload: generatePixPayload({
           pixKey: contaPixSelecionada.pix_key,
           receiverName: contaPixSelecionada.pix_receiver_name,
           city: contaPixSelecionada.pix_city,
-          amount: total,
+          amount: valor,
           txid: pixTxid,
         }),
         erro: '',
@@ -147,7 +168,28 @@ function PDV() {
         erro: error instanceof Error ? error.message : 'Não foi possível gerar o QR Code Pix.',
       }
     }
-  }, [formaPagamento, contaPixSelecionada, total, pixTxid])
+  }, [formaPagamento, pagamentoComposto, formasPagamentoCompostas, valorPix, contaPixSelecionada, total, pixTxid])
+  const pagamentosCompostos = formasPagamento
+    .filter(forma => formasPagamentoCompostas.includes(forma.value))
+    .map(forma => ({
+      forma: forma.value,
+      valorCentavos: lerCentavos(valoresPagamentoCompostos[forma.value]),
+    }))
+  const somaCompostaCentavos = pagamentosCompostos.reduce(
+    (soma, pagamento) => soma + (pagamento.valorCentavos ?? 0), 0,
+  )
+  const totalCentavos = Math.round(total * 100)
+  const pagamentoCompostoValido = pagamentosCompostos.length >= 2
+    && pagamentosCompostos.every(pagamento =>
+      pagamento.valorCentavos !== null && pagamento.valorCentavos > 0,
+    )
+    && somaCompostaCentavos === totalCentavos
+  const exigeConfirmacao = pagamentoComposto
+    ? pagamentosCompostos.some(pagamento => pagamento.forma !== 'DINHEIRO')
+    : formaPagamento !== 'DINHEIRO'
+  const usaPixAtivo = pagamentoComposto
+    ? formasPagamentoCompostas.includes('PIX')
+    : formaPagamento === 'PIX'
   const scope = tenantId && usuarioId ? { tenantId, userId: usuarioId } : undefined
   const vendasLocais = useFilaLocal(scope)
   const produtosEstimados = useMemo(() => {
@@ -163,20 +205,27 @@ function PDV() {
   const rascunho = useRascunhoPDV(
     tenantId && usuarioId && catalogoScope === `${tenantId}:${usuarioId}`
       ? { tenantId, userId: usuarioId } : undefined,
-    { itens, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias },
+    {
+      itens, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId,
+      pagamentoComposto, formasPagamentoCompostas, valoresPagamentoCompostos, prazoDias,
+    },
     draft => {
       restaurar(draft.itens)
       setClienteId(draft.clienteId)
       setBuscaCliente(clientes.find(c => c.id === draft.clienteId)?.nome ?? '')
       setVendedorId(draft.vendedorId)
       setTipoVenda(draft.tipoVenda); setFormaPagamento(draft.formaPagamento)
+      setPagamentoComposto(draft.pagamentoComposto ?? false)
+      setFormasPagamentoCompostas(draft.formasPagamentoCompostas ?? ['DINHEIRO'])
+      setValoresPagamentoCompostos(draft.valoresPagamentoCompostos ?? { DINHEIRO: '', CARTAO: '', PIX: '' })
       if (draft.pixContaId) setPixContaId(draft.pixContaId)
       setPrazoDias(draft.prazoDias)
     },
   )
 
   const dadosPagamento = JSON.stringify([
-    tenantId, usuarioId, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId, prazoDias, total,
+    tenantId, usuarioId, clienteId, vendedorId, tipoVenda, formaPagamento, pixContaId,
+    pagamentoComposto, formasPagamentoCompostas, valoresPagamentoCompostos, prazoDias, total,
     itens.map(item => [item.produto.id, item.quantidade, item.preco_unitario]),
   ])
   const [confirmacao, setConfirmacao] = useState({ dados: dadosPagamento, confirmada: false })
@@ -396,6 +445,7 @@ function PDV() {
   function handleSelecionarTipo(tipo: 'AVISTA' | 'PRAZO') {
     if (tipo === 'PRAZO' && ehBalcao) return
     setTipoVenda(tipo)
+    if (tipo === 'PRAZO') setPagamentoComposto(false)
   }
 
   function handleQuantidade(item: ItemCarrinho, valor: string) {
@@ -453,16 +503,20 @@ function PDV() {
       setErro('A política de estoque desta loja exige validação online.')
       return
     }
-    if (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !contaPixSelecionada) {
+    if (tipoVenda === 'AVISTA' && pagamentoComposto && !pagamentoCompostoValido) {
+      setErro(`A soma dos métodos deve ser exatamente ${formatarMoeda(total)}; confira os valores informados.`)
+      return
+    }
+    if (tipoVenda === 'AVISTA' && usaPixAtivo && !contaPixSelecionada) {
       setErro('Cadastre ou selecione uma conta Pix ativa para esta loja.')
       return
     }
-    if (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !pixQr.payload) {
+    if (tipoVenda === 'AVISTA' && usaPixAtivo && !pixQr.payload) {
       setErro(pixQr.erro || 'Não foi possível gerar o QR Code Pix desta venda.')
       return
     }
-    if (tipoVenda === 'AVISTA' && formaPagamento !== 'DINHEIRO' && !pagamentoConfirmado) {
-      setErro('Confirme o recebimento externo antes de registrar o pagamento.')
+    if (tipoVenda === 'AVISTA' && exigeConfirmacao && !pagamentoConfirmado) {
+      setErro('Confirme o recebimento dos métodos que não são em dinheiro.')
       return
     }
 
@@ -503,21 +557,45 @@ function PDV() {
       const recibo: DadosReciboLocal = {
         loja: loja?.nome ?? 'Loja', cliente: clienteSelecionado.nome,
         vendedor: vendedores.find(v => v.id === vendedorId)?.nome ?? '',
-        tipo: tipoVenda, pagamento: formaPagamento,
-        pixContaNome: formaPagamento === 'PIX' ? contaPixSelecionada?.nome : undefined,
+        tipo: tipoVenda, pagamento: pagamentoComposto ? 'COMPOSTO' : formaPagamento,
+        pagamentos: pagamentoComposto
+          ? pagamentosCompostos.map(pagamento => ({
+              forma: formasPagamento.find(opcao => opcao.value === pagamento.forma)?.label ?? pagamento.forma,
+              valor: (pagamento.valorCentavos ?? 0) / 100,
+            }))
+          : undefined,
+        pixContaNome: usaPixAtivo ? contaPixSelecionada?.nome : undefined,
         prazo: tipoVenda === 'PRAZO' ? prazoDias : null, total,
         itens: itens.map(i => ({
           nome: i.produto.nome, unidade: i.produto.unidade,
           quantidade: i.quantidade, preco: i.preco_unitario,
         })),
       }
-      const venda = await rascunho.enfileirar({
-        p_chave: '', p_tenant_id: tenantId, p_cliente_id: clienteSelecionado.id,
-        p_vendedor_id: vendedorId, p_tipo: tipoVenda,
-        p_forma: tipoVenda === 'AVISTA' ? formaPagamento : null,
+      const formasSelecionadas = pagamentosCompostos.map(pagamento => pagamento.forma)
+      const formaPrincipal = pagamentoComposto ? formasSelecionadas[0] ?? formaPagamento : formaPagamento
+      const payload: VendaLocalPayload = {
+        p_chave: '',
+        p_tenant_id: tenantId,
+        p_cliente_id: clienteSelecionado.id,
+        p_vendedor_id: vendedorId,
+        p_tipo: tipoVenda,
+        p_forma: tipoVenda === 'AVISTA' ? formaPrincipal : null,
         p_prazo: tipoVenda === 'PRAZO' ? prazoDias : null,
-        p_pix_conta_id: tipoVenda === 'AVISTA' && formaPagamento === 'PIX' ? pixContaId : null,
-        p_itens: itens.map(i => ({ produto_id: i.produto.id, quantidade: i.quantidade, preco: i.preco_unitario })),
+        p_pix_conta_id: tipoVenda === 'AVISTA' && usaPixAtivo ? pixContaId : null,
+        p_itens: itens.map(i => ({
+          produto_id: i.produto.id, quantidade: i.quantidade, preco: i.preco_unitario,
+        })),
+        ...(tipoVenda === 'AVISTA' && pagamentoComposto
+          ? {
+              p_pagamentos: pagamentosCompostos.map(pagamento => ({
+                forma: pagamento.forma,
+                valor: (pagamento.valorCentavos ?? 0) / 100,
+              })),
+            }
+          : {}),
+      }
+      const venda = await rascunho.enfileirar({
+        ...payload,
       }, recibo)
       setVendaConcluida({ id: venda.id, data: venda.occurredAt, recibo })
       window.dispatchEvent(new Event(filaAlterada))
@@ -537,6 +615,9 @@ function PDV() {
     rascunho.novaVenda()
     consultaPreco.current?.abort(); consultaPreco.current = null; setConsultandoPreco(false)
     limpar()
+    setPagamentoComposto(false)
+    setFormasPagamentoCompostas(['DINHEIRO'])
+    setValoresPagamentoCompostos({ DINHEIRO: '', CARTAO: '', PIX: '' })
     setVendaConcluida(null)
     setErro('')
     setFormaPagamento('DINHEIRO')
@@ -1094,8 +1175,39 @@ function PDV() {
             {tipoVenda === 'AVISTA' ? (
               <div className="field-group payment-group">
                 <label>Forma de pagamento</label>
-                <div className="payment-options">
-                  {formasPagamento.map((forma) => (
+                <div className="payment-options" role="group" aria-label="Tipo de pagamento">
+                  <button
+                    aria-pressed={!pagamentoComposto}
+                    className={!pagamentoComposto ? 'payment-option payment-option--selected' : 'payment-option'}
+                    onClick={() => setPagamentoComposto(false)}
+                    type="button"
+                  >
+                    {!pagamentoComposto && <Check size={14} />}
+                    Pagamento único
+                  </button>
+                  <button
+                    aria-pressed={pagamentoComposto}
+                    className={pagamentoComposto ? 'payment-option payment-option--selected' : 'payment-option'}
+                    onClick={() => {
+                      if (!pagamentoComposto) {
+                        setFormasPagamentoCompostas(['DINHEIRO'])
+                        setValoresPagamentoCompostos(atual => ({
+                          ...atual,
+                          DINHEIRO: total.toFixed(2),
+                        }))
+                        setPagamentoComposto(true)
+                      }
+                    }}
+                    type="button"
+                  >
+                    {pagamentoComposto && <Check size={14} />}
+                    Pagamento composto
+                  </button>
+                </div>
+                {!pagamentoComposto ? (
+                  <>
+                    <div className="payment-options">
+                      {formasPagamento.map((forma) => (
                     <button
                       key={forma.value}
                       className={
@@ -1115,8 +1227,74 @@ function PDV() {
                       {forma.label}
                     </button>
                   ))}
-                </div>
-                {formaPagamento === 'PIX' && (
+                    </div>
+                  </>
+                ) : (
+                  <div className="grid gap-3">
+                    <p className="text-sm text-muted-foreground">
+                      Selecione os métodos usados e informe quanto foi recebido em cada um.
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {formasPagamento.map(forma => {
+                        const selecionada = formasPagamentoCompostas.includes(forma.value)
+                        return (
+                          <label key={forma.value} className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={selecionada}
+                              onChange={event => {
+                                const marcada = event.currentTarget.checked
+                                setFormasPagamentoCompostas(atual =>
+                                  marcada
+                                    ? [...atual, forma.value]
+                                    : atual.filter(item => item !== forma.value),
+                                )
+                                if (forma.value === 'PIX' && marcada && !pixContaId) {
+                                  setPixContaId(contasPix.find(conta => conta.ativo)?.id ?? '')
+                                }
+                              }}
+                            />
+                            <span>{forma.label}</span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {formasPagamento
+                        .filter(forma => formasPagamentoCompostas.includes(forma.value))
+                        .map(forma => (
+                          <label key={forma.value} className="flex flex-col gap-1 text-sm font-medium">
+                            Valor em {forma.label} (R$)
+                            <input
+                              aria-label={`Valor em ${forma.label}`}
+                              className="min-h-10 rounded-lg border border-input bg-background px-3 tabular-nums"
+                              min="0"
+                              step="0.01"
+                              type="number"
+                              value={valoresPagamentoCompostos[forma.value]}
+                              onChange={event => {
+                                const valor = event.currentTarget.value
+                                setValoresPagamentoCompostos(atual => ({
+                                  ...atual,
+                                  [forma.value]: valor,
+                                }))
+                              }}
+                            />
+                          </label>
+                        ))}
+                    </div>
+                    <p
+                      className={`rounded-lg border p-3 text-sm ${pagamentoCompostoValido ? 'border-success/30 bg-success-soft text-success-foreground' : 'border-destructive/30 bg-destructive/5 text-destructive'}`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      Soma informada: {formatarMoeda(somaCompostaCentavos / 100)} de {formatarMoeda(total)}.
+                      {!pagamentoCompostoValido && ' A soma deve corresponder exatamente ao total, com pelo menos dois valores positivos.'}
+                    </p>
+                  </div>
+                )}
+                {((pagamentoComposto && formasPagamentoCompostas.includes('PIX'))
+                  || (!pagamentoComposto && formaPagamento === 'PIX')) && (
                   <div className="pix-checkout" aria-live="polite">
                     {contasPix.length ? (
                       <>
@@ -1140,9 +1318,9 @@ function PDV() {
                         </select>
                         {pixQr.payload && contaPixSelecionada && (
                           <div className="pix-checkout-qr">
-                            <QRCodeSVG value={pixQr.payload} size={176} level="M" title={`Pix de ${formatarMoeda(total)} para ${contaPixSelecionada.nome}`} />
+                            <QRCodeSVG value={pixQr.payload} size={176} level="M" title={`Pix de ${formatarMoeda(valorPix)} para ${contaPixSelecionada.nome}`} />
                             <div>
-                              <strong>{formatarMoeda(total)}</strong>
+                              <strong>{formatarMoeda(valorPix)}</strong>
                               <span>{contaPixSelecionada.pix_receiver_name} · {contaPixSelecionada.nome}</span>
                               <button type="button" onClick={() => void copiarCodigoPix()}>
                                 <Copy size={15} /> Copiar código Pix
@@ -1157,11 +1335,15 @@ function PDV() {
                     )}
                   </div>
                 )}
-                {formaPagamento !== 'DINHEIRO' && (
+                {exigeConfirmacao && (
                   <label className="payment-confirmation">
                     <input type="checkbox" checked={pagamentoConfirmado}
                       onChange={event => setPagamentoConfirmado(event.currentTarget.checked)} />
-                    {formaPagamento === 'PIX' ? 'Confirmei o recebimento na conta Pix selecionada' : 'Confirmei o recebimento no terminal ou banco'}
+                    {pagamentoComposto
+                      ? 'Confirmei o recebimento dos valores em Pix e/ou cartão'
+                      : formaPagamento === 'PIX'
+                        ? 'Confirmei o recebimento na conta Pix selecionada'
+                        : 'Confirmei o recebimento no terminal ou banco'}
                   </label>
                 )}
               </div>
@@ -1210,8 +1392,10 @@ function PDV() {
                 itens.length === 0 ||
                 !clienteId ||
                 !vendedorId ||
-                (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !contaPixSelecionada) ||
-                (tipoVenda === 'AVISTA' && formaPagamento === 'PIX' && !pixQr.payload) ||
+                (tipoVenda === 'AVISTA' && pagamentoComposto && !pagamentoCompostoValido) ||
+                (tipoVenda === 'AVISTA' && usaPixAtivo && !contaPixSelecionada) ||
+                (tipoVenda === 'AVISTA' && usaPixAtivo && !pixQr.payload) ||
+                (tipoVenda === 'AVISTA' && exigeConfirmacao && !pagamentoConfirmado) ||
                 total <= 0
               }
               onClick={() => void handleFinalizar()}

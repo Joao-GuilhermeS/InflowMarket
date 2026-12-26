@@ -43,6 +43,25 @@ test('same key is idempotent and cannot change payload', async () => {
   assert.equal((await listarVendasLocais(scope, db)).length, 1)
 })
 
+test('preserves composed payment amounts in the offline queue', async () => {
+  const input = sale()
+  input.payload.p_tipo = 'AVISTA'
+  input.payload.p_forma = 'DINHEIRO'
+  input.payload.p_prazo = null
+  input.payload.p_pix_conta_id = 'conta-pix'
+  input.payload.p_pagamentos = [
+    { forma: 'DINHEIRO', valor: 10 },
+    { forma: 'PIX', valor: 7 },
+  ]
+  await enfileirarVenda(input, db)
+  input.payload.p_pagamentos[0].valor = 17
+  const persisted = (await listarVendasLocais(scope, db))[0]
+  assert.deepEqual(persisted.payload.p_pagamentos, [
+    { forma: 'DINHEIRO', valor: 10 },
+    { forma: 'PIX', valor: 7 },
+  ])
+})
+
 test('leases prevent simultaneous claims and recover after expiry', async () => {
   await enfileirarVenda(sale(), db)
   const results = await Promise.all([

@@ -8,6 +8,7 @@ export type TipoMovimentacao =
   | 'estorno-fornecedor'
   | 'devolucao'
   | 'cancelamento'
+  | 'cancelamento-entrada'
   | 'correcao'
 
 export interface MovimentacaoResumo {
@@ -82,6 +83,12 @@ function exigirLinha<T>(data: T | null, error: { message: string } | null, entid
   checarErro(error, entidade)
   if (data === null) throw new Error(`${entidade} não encontrado.`)
   return data
+}
+
+function objetoJson(valor: unknown): Record<string, unknown> | null {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor)
+    ? valor as Record<string, unknown>
+    : null
 }
 
 function secao(titulo: string, campos: [string, string | number | null | undefined][]): SecaoMovimentacao {
@@ -381,6 +388,60 @@ export async function detalharMovimentacao(tipo: TipoMovimentacao, id: string): 
       resumo,
       secoes: [
         secao('Correção registrada', [['Motivo', correcao.motivo], ['Data e hora', dataHora(correcao.criado_em)], ['Registro original', correcao.entidade_id], ['Valor anterior', JSON.stringify(correcao.valor_anterior)], ['Valor corrigido', JSON.stringify(correcao.valor_novo)]]),
+      ],
+      historico,
+    }
+  }
+
+  if (tipo === 'cancelamento-entrada') {
+    const resultadoRegistro = await supabase.from('historico').select('*')
+      .eq('id', id).eq('entidade', 'entrada_mercadoria').eq('tipo_operacao', 'CANCELAMENTO').single()
+    const registro = exigirLinha(resultadoRegistro.data, resultadoRegistro.error, 'o cancelamento da entrada')
+    const [resultadoEntrada, historico] = await Promise.all([
+      supabase.from('entrada_mercadoria').select('id,tenant_id,fornecedor_id,data,valor_total,status')
+        .eq('id', registro.entidade_id).single(),
+      carregarHistorico('entrada_mercadoria', registro.entidade_id),
+    ])
+    const entrada = exigirLinha(resultadoEntrada.data, resultadoEntrada.error, 'a entrada cancelada')
+    const fornecedor = await supabase.from('fornecedor').select('nome')
+      .eq('id', entrada.fornecedor_id).single()
+    const fornecedorData = exigirLinha(fornecedor.data, fornecedor.error, 'o fornecedor')
+    const estadoNovo = objetoJson(registro.valor_novo)
+    const linhas = Array.isArray(estadoNovo?.itens) ? estadoNovo.itens : []
+    const itens = linhas.map(valor => {
+      const item = objetoJson(valor)
+      if (!item) throw new Error('Os itens do cancelamento da entrada estão inválidos.')
+      return {
+        produto: typeof item.produto === 'string' ? item.produto : 'Produto indisponível',
+        unidade: typeof item.unidade === 'string' ? item.unidade : '',
+        original: Number(item.quantidade_original ?? 0),
+        retirada: Number(item.quantidade_retirada ?? 0),
+        pendente: Number(item.quantidade_pendente ?? 0),
+      }
+    })
+    const valor = Number(entrada.valor_total)
+    const valorEstornado = Number(estadoNovo?.valor_estornado ?? 0)
+    return {
+      titulo: `Cancelamento da entrada #${entrada.id.slice(0, 8).toUpperCase()}`,
+      resumo: { id, tipo, data: registro.data_hora, nome: fornecedorData.nome, valor, status: entrada.status },
+      secoes: [
+        secao('Cancelamento', [
+          ['Fornecedor', fornecedorData.nome],
+          ['Entrada', `#${entrada.id.slice(0, 8).toUpperCase()}`],
+          ['Data e hora', dataHora(registro.data_hora)],
+          ['Valor da entrada', moeda(valor)],
+          ['Pagamentos estornados', moeda(valorEstornado)],
+          ['Motivo', registro.descricao],
+          ['Status atual', entrada.status],
+        ]),
+        secao('Estoque retirado', itens.map(item => [
+          `${item.produto} · quantidade original ${item.original} ${item.unidade}`,
+          `${item.retirada} ${item.unidade} retiradas`,
+        ])),
+        secao('Reposição pendente', itens.filter(item => item.pendente > 0).map(item => [
+          item.produto,
+          `${item.pendente} ${item.unidade}`,
+        ])),
       ],
       historico,
     }
